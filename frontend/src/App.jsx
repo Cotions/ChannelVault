@@ -184,6 +184,34 @@ export default function App() {
     return () => clearInterval(t);
   }, []);
 
+  // Marks made on YouTube (the userscript) land in the backend, not here:
+  // refetch the wanted/ignored lists when the app comes back into view, and
+  // now and then while it stays open beside YouTube.
+  useEffect(() => {
+    let last = 0;
+    async function refreshMarks() {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - last < 2000) return;          // focus and visibilitychange fire together
+      last = now;
+      try {
+        const [w, i] = await Promise.all([getWanted(), getIgnored()]);
+        // Unchanged lists keep their identity, so pages don't re-sort for nothing.
+        const same = (prev, next) => JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+        setWanted(prev => same(prev, w));
+        setIgnored(prev => same(prev, i));
+      } catch { /* offline: load() reports it */ }
+    }
+    const t = setInterval(refreshMarks, 15 * 1000);
+    document.addEventListener("visibilitychange", refreshMarks);
+    window.addEventListener("focus", refreshMarks);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", refreshMarks);
+      window.removeEventListener("focus", refreshMarks);
+    };
+  }, []);
+
   // Want or Ignore in the inbox adds an entry the artist pages and Stats list.
   async function handleInboxMarked(kind) {
     loadInboxCount();
