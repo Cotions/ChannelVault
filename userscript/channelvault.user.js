@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChannelVault
 // @namespace    https://github.com/Cotions/channelvault
-// @version      1.14.1
+// @version      1.15.0
 // @description  Shows a badge on YouTube videos you've downloaded locally via ChannelVault
 // @author       Cotions
 // @match        https://www.youtube.com/*
@@ -185,9 +185,26 @@ function gmFetch(url) {
 // Main check
 // ---------------------------------------------------------------------------
 
+// The mark the watch page's title shows, so a refresh repaints only on change.
+let _watchStatus = null;
+
+function paintWatchStatus(status) {
+  _watchStatus = status || null;
+  removeBadge();
+  colorTitle(false);
+  if (status === "downloaded") {
+    waitForTitle(() => { injectBadge("✓ In Vault", COLOR_DOWNLOADED, "#fff"); colorTitle(COLOR_DOWNLOADED); });
+  } else if (status === "wanted") {
+    waitForTitle(() => { injectBadge("⬇ Wanted", COLOR_WANTED, COLOR_WANTED_TEXT); colorTitle(COLOR_WANTED); });
+  } else if (status === "ignored") {
+    waitForTitle(() => { injectBadge("✕ Ignored", COLOR_IGNORED, COLOR_IGNORED_TEXT); colorTitle(COLOR_IGNORED); });
+  }
+}
+
 async function checkAndAnnotate() {
   removeBadge();
   colorTitle(false);
+  _watchStatus = null;
   const videoId = getVideoId();
   // The Shorts player has no title to badge; its tiles elsewhere get one.
   if (!videoId || onShortsPage()) return;
@@ -202,14 +219,7 @@ async function checkAndAnnotate() {
   // YouTube is a single-page app: by the time the answer arrives the user may
   // be on another video. Don't paint this one's badge on that one.
   if (getVideoId() !== videoId) return;
-
-  if (status === "downloaded") {
-    waitForTitle(() => { injectBadge("✓ In Vault", COLOR_DOWNLOADED, "#fff"); colorTitle(COLOR_DOWNLOADED); });
-  } else if (status === "wanted") {
-    waitForTitle(() => { injectBadge("⬇ Wanted", COLOR_WANTED, COLOR_WANTED_TEXT); colorTitle(COLOR_WANTED); });
-  } else if (status === "ignored") {
-    waitForTitle(() => { injectBadge("✕ Ignored", COLOR_IGNORED, COLOR_IGNORED_TEXT); colorTitle(COLOR_IGNORED); });
-  }
+  paintWatchStatus(status);
 }
 
 function waitForTitle(cb, attempts = 0, videoId = getVideoId()) {
@@ -252,6 +262,7 @@ function gmFetchIds() {
             downloaded: new Set(data.ids || []),
             wanted:     new Set(data.wanted_ids || []),
             ignored:    new Set(data.ignored_ids || []),
+            ok:         true,
           });
         }
         catch (_) { resolve({ downloaded: new Set(), wanted: new Set(), ignored: new Set() }); }
@@ -264,6 +275,25 @@ function gmFetchIds() {
 function extractVideoIdFromHref(href) {
   const m = href && href.match(/(?:[?&]v=|^\/shorts\/)([a-zA-Z0-9_-]{11})/);
   return m ? m[1] : null;
+}
+
+// The video a tile plays, or null for a playlist or mix tile. A plain video
+// link may carry a list too: the watch sidebar links videos into a radio
+// ("&list=RD…&start_radio=1"). The newer lockups name what they show in a
+// "content-id-…" class (the playlist's id on a playlist tile) and draw a
+// collection stack for playlists; classic renderers only ever hold videos.
+function cardVideoId(link, card) {
+  const id = extractVideoIdFromHref(link.getAttribute("href") || "");
+  if (!id) return null;
+  const host = card.matches("[class*='content-id-']") ? card : card.querySelector("[class*='content-id-']");
+  if (host) {
+    if (/CollectionStack/.test(host.className)) return null;
+    const m = host.className.match(/\bcontent-id-(\S+)/);
+    if (m && m[1] !== id) return null;
+  } else if (card.matches("yt-lockup-view-model") && (link.getAttribute("href") || "").includes("list=")) {
+    return null;     // lockup without its id class: keep the old rule
+  }
+  return id;
 }
 
 const CARD_SELECTOR =
@@ -280,8 +310,7 @@ function findCards() {
   const add = (link, card) => {
     if (!card || cards.has(card)) return;     // one title per card
     cards.add(card);
-    const href = link.getAttribute("href") || "";
-    out.push({ link, card, videoId: href.includes("list=") ? null : extractVideoIdFromHref(href) });
+    out.push({ link, card, videoId: cardVideoId(link, card) });
   };
   document.querySelectorAll(
     "a.ytLockupMetadataViewModelTitle[href*='watch?v='], " +
@@ -304,8 +333,12 @@ function annotateCards(downloaded, wanted, ignored) {
 
       // YouTube reuses card elements for other videos: a badge is only kept
       // when it still describes this card's video and mark.
+      const cvClass = isDownloaded ? "cv-title-downloaded" : isWanted ? "cv-title-wanted" : "cv-title-ignored";
       const old = card.querySelector(`.${CARD_BADGE_CLASS}`);
-      if (old && old.dataset.cvKey === `${videoId}:${mark}`) return;
+      if (old && old.dataset.cvKey === `${videoId}:${mark}`) {
+        if (mark) link.classList.add(cvClass);     // the title link may be a fresh one
+        return;
+      }
       if (old) {
         old.remove();
         card.querySelectorAll(".cv-title-downloaded, .cv-title-wanted, .cv-title-ignored")
@@ -318,7 +351,6 @@ function annotateCards(downloaded, wanted, ignored) {
       else if (isWanted){ color = COLOR_WANTED;     text = "⬇ Wanted";    textColor = COLOR_WANTED_TEXT; }
       else              { color = COLOR_IGNORED;    text = "✕ Ignored";       textColor = COLOR_IGNORED_TEXT; }
 
-      const cvClass = isDownloaded ? "cv-title-downloaded" : isWanted ? "cv-title-wanted" : "cv-title-ignored";
       link.classList.add(cvClass);
 
       const badge = document.createElement("div");
@@ -403,6 +435,47 @@ async function initCardAnnotation() {
   });
   _cardObserver.observe(document.body, { childList: true, subtree: true });
 }
+
+// Fetch the marks again and repaint every tile and the watch page's title.
+// Runs after a mark from a menu here, and when the tab comes back into view
+// (a mark may have changed in the app meanwhile).
+async function refreshMarks() {
+  const ids = await gmFetchIds();
+  if (!ids.ok) return;                 // backend unreachable: keep what's shown
+  _downloadedIds = ids.downloaded; _wantedIds = ids.wanted; _ignoredIds = ids.ignored;
+  annotateCards(_downloadedIds, _wantedIds, _ignoredIds);
+  const videoId = getVideoId();
+  if (videoId && !onShortsPage()) {
+    const status = ids.downloaded.has(videoId) ? "downloaded"
+                 : ids.wanted.has(videoId) ? "wanted"
+                 : ids.ignored.has(videoId) ? "ignored" : null;
+    if (status !== _watchStatus) paintWatchStatus(status);
+  }
+}
+
+function markAction(endpoint, ctx) {
+  return async (e) => {
+    e.stopPropagation();
+    closeMenu();
+    try {
+      await gmPost(`${API_BASE}${endpoint}`, ctx);
+      await refreshMarks();
+    } catch (err) {
+      cvToast(`ChannelVault: ${err.message || "could not save the mark"}`, true);
+    }
+  };
+}
+
+let _lastVisibleRefresh = 0;
+function refreshOnReturn() {
+  if (document.visibilityState !== "visible") return;
+  const now = Date.now();
+  if (now - _lastVisibleRefresh < 2000) return;    // focus and visibilitychange fire together
+  _lastVisibleRefresh = now;
+  refreshMarks();
+}
+document.addEventListener("visibilitychange", refreshOnReturn);
+window.addEventListener("focus", refreshOnReturn);
 
 // ---------------------------------------------------------------------------
 // Menu injection — add CV items to the 3-dots dropdown
@@ -517,31 +590,13 @@ function injectCVMenuItems(container) {
   const wantItem = makeCVMenuItemPopup(
     "Wanted",
     "M12 2a1 1 0 00-1 1v11.586l-4.293-4.293a1 1 0 10-1.414 1.414L12 18.414l6.707-6.707a1 1 0 10-1.414-1.414L13 14.586V3a1 1 0 00-1-1Zm7 18H5a1 1 0 000 2h14a1 1 0 000-2Z",
-    async (e) => {
-      e.stopPropagation();
-      closeMenu();
-      try {
-        await gmPost(`${API_BASE}/want-to-download`, { video_id: videoId, url: videoUrl, title, channel_name: channel, duration_secs });
-        const ids = await gmFetchIds();
-        _downloadedIds = ids.downloaded; _wantedIds = ids.wanted; _ignoredIds = ids.ignored;
-        annotateCards(_downloadedIds, _wantedIds, _ignoredIds);
-      } catch (_) {}
-    }
+    markAction("/want-to-download", { video_id: videoId, url: videoUrl, title, channel_name: channel, duration_secs })
   );
 
   const skipItem = makeCVMenuItemPopup(
     "Ignored",
     "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
-    async (e) => {
-      e.stopPropagation();
-      closeMenu();
-      try {
-        await gmPost(`${API_BASE}/do-not-want`, { video_id: videoId, url: videoUrl, title, channel_name: channel, duration_secs });
-        const ids = await gmFetchIds();
-        _downloadedIds = ids.downloaded; _wantedIds = ids.wanted; _ignoredIds = ids.ignored;
-        annotateCards(_downloadedIds, _wantedIds, _ignoredIds);
-      } catch (_) {}
-    }
+    markAction("/do-not-want", { video_id: videoId, url: videoUrl, title, channel_name: channel, duration_secs })
   );
 
   listView.appendChild(wantItem);
@@ -628,30 +683,12 @@ function injectCVMenuItemsPopup(popup) {
   const wantItem = makeCVMenuItemPopup(
     "Wanted",
     "M12 2a1 1 0 00-1 1v11.586l-4.293-4.293a1 1 0 10-1.414 1.414L12 18.414l6.707-6.707a1 1 0 10-1.414-1.414L13 14.586V3a1 1 0 00-1-1Zm7 18H5a1 1 0 000 2h14a1 1 0 000-2Z",
-    async (e) => {
-      e.stopPropagation();
-      closeMenu();
-      try {
-        await gmPost(`${API_BASE}/want-to-download`, { video_id: videoId, url: videoUrl, title, channel_name: channel, duration_secs });
-        const ids = await gmFetchIds();
-        _downloadedIds = ids.downloaded; _wantedIds = ids.wanted; _ignoredIds = ids.ignored;
-        annotateCards(_downloadedIds, _wantedIds, _ignoredIds);
-      } catch (_) {}
-    }
+    markAction("/want-to-download", { video_id: videoId, url: videoUrl, title, channel_name: channel, duration_secs })
   );
   const skipItem = makeCVMenuItemPopup(
     "Ignored",
     "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
-    async (e) => {
-      e.stopPropagation();
-      closeMenu();
-      try {
-        await gmPost(`${API_BASE}/do-not-want`, { video_id: videoId, url: videoUrl, title, channel_name: channel, duration_secs });
-        const ids = await gmFetchIds();
-        _downloadedIds = ids.downloaded; _wantedIds = ids.wanted; _ignoredIds = ids.ignored;
-        annotateCards(_downloadedIds, _wantedIds, _ignoredIds);
-      } catch (_) {}
-    }
+    markAction("/do-not-want", { video_id: videoId, url: videoUrl, title, channel_name: channel, duration_secs })
   );
   target.appendChild(wantItem);
   target.appendChild(skipItem);
@@ -790,8 +827,8 @@ function captureMenuContext(btn) {
     "a.ytLockupMetadataViewModelTitle[href*='watch?v='], " +
     "a#video-title[href*='watch?v='], a#video-title-link[href*='watch?v=']"
   );
-  if (!link || link.getAttribute("href").includes("list=")) return;
-  const videoId = extractVideoIdFromHref(link.getAttribute("href"));
+  if (!link) return;
+  const videoId = cardVideoId(link, card);
   if (!videoId) return;
   _pendingMenuVideoId  = videoId;
   _pendingMenuVideoUrl = `https://www.youtube.com/watch?v=${videoId}`;
