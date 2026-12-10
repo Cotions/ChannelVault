@@ -113,9 +113,9 @@ function ArtistCard({ name, stats, line, index, onPickPicture, rating }) {
         )}
         <span className="creator-counts">
           {stats.downloaded > 0 && (
-            <span className="creator-count-main">
-              <span className="creator-count">{stats.downloaded}</span>
-              <span className="creator-count-label">video{stats.downloaded !== 1 ? "s" : ""}</span>
+            <span className="card-count">
+              <span className="card-count-n">{stats.downloaded}</span>
+              <span className="card-count-label">video{stats.downloaded !== 1 ? "s" : ""}</span>
             </span>
           )}
           {stats.wanted > 0 && (

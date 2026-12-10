@@ -164,11 +164,11 @@ export default function VideoPage({ videos, tags = [], onTagsChanged, onEdit, on
   const handleRemoveVideoTag = tag          => mutate(() => removeVideoTag(id, tag.id));
   const handleImportChapters = ()           => mutate(() => importChapters(id));
 
-  async function handleAddToPlaylist(pl) {
+  async function handleAddToPlaylist(pl, remove = false) {
     try {
-      const r = await onAddToPlaylist(pl.id, id, pl.name);
-      setThumbMsg(r?.added === false ? `Already in ${pl.name}` : `Added to ${pl.name}`);
-    } catch { setThumbMsg("Couldn't add it"); }
+      const r = await onAddToPlaylist(pl.id, id, pl.name, remove);
+      setThumbMsg(r?.removed ? `Removed from ${pl.name}` : r?.added === false ? `Already in ${pl.name}` : `Added to ${pl.name}`);
+    } catch { setThumbMsg(remove ? "Couldn't remove it" : "Couldn't add it"); }
     setTimeout(() => setThumbMsg(null), 3000);
   }
 
@@ -319,7 +319,11 @@ export default function VideoPage({ videos, tags = [], onTagsChanged, onEdit, on
               onAddToPlaylist && playlists && {
                 label: "Add to playlist", icon: "playlist",
                 items: [
-                  ...playlists.map(pl => ({ key: pl.id, label: pl.name, checked: pl.video_ids?.includes(id), onClick: () => handleAddToPlaylist(pl) })),
+                  // Ticked: it's in there, and picking it again takes it back out.
+                  ...playlists.map(pl => {
+                    const inIt = !!pl.video_ids?.includes(id);
+                    return { key: pl.id, label: pl.name, checked: inIt, title: inIt ? `Remove from ${pl.name}` : null, onClick: () => handleAddToPlaylist(pl, inIt) };
+                  }),
                   { divider: true },
                   { key: "new", input: { placeholder: "New playlist…" }, onSubmit: n => handleAddToPlaylist({ id: null, name: n }) },
                 ],
