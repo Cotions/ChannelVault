@@ -3782,6 +3782,21 @@ def _ytdlp_error(stderr):
     return "yt-dlp failed"
 
 
+def _ytdlp_formats_hint(text):
+    """Why yt-dlp saw no streams, from its warnings, or None.
+
+    YouTube changes its player now and then; until yt-dlp catches up, the
+    challenge that unlocks the stream URLs can't be solved and only the
+    storyboard images are left: "Requested format is not available"."""
+    t = text or ""
+    if "n challenge solving failed" in t or "Error solving n challenge" in t:
+        return ("yt-dlp could not solve YouTube's player challenge (YouTube changed its player): "
+                "update yt-dlp, then retry")
+    if "Only images are available" in t:
+        return "YouTube gave yt-dlp no video or audio streams, only preview images: update yt-dlp, then retry"
+    return None
+
+
 def _classify_unavailable(text):
     """Map a yt-dlp error message to an availability state, or None if it looks transient."""
     t = (text or "").lower()
@@ -6444,7 +6459,9 @@ def _dl_run(job):
                                 or re.search(r"Premieres in|live event will begin|is_upcoming", text)):
             return {"status": "failed", "error": _DL_NOT_OUT}
         if code != 0:
-            return {"status": "failed", "error": _ytdlp_error(text)}
+            hint = _ytdlp_formats_hint(text)
+            err  = _ytdlp_error(text)
+            return {"status": "failed", "error": f"{err} ({hint})" if hint else err}
     if _dl_flag("cancel"):
         return {"status": "canceled"}
     path = _dl_result(folder)
@@ -6774,7 +6791,13 @@ def download_formats(video_id):
         return jsonify({"ok": False, "error": "yt-dlp gave an unreadable answer"}), 502
     # How long yt-dlp took, kept so a cached answer can still say it.
     answer = {"ok": True, **_dl_summarize_formats(info), "took": round(time.monotonic() - t0, 2)}
-    _dl_formats_cache[video_id] = (time.time(), answer)
+    if not answer["heights"] and not answer["audio"]:
+        # Nothing to download: say why, and ask again next time rather than
+        # keep an answer an updated yt-dlp would no longer give.
+        answer["problem"] = (_ytdlp_formats_hint(r.stderr)
+                             or "yt-dlp listed no video or audio streams for this video")
+    else:
+        _dl_formats_cache[video_id] = (time.time(), answer)
     # Keep the length on a wanted or skipped entry that has none; a
     # downloaded one has its file's.
     secs = _duration(answer.get("duration"))

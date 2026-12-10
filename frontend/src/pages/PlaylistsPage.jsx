@@ -61,7 +61,7 @@ export default function PlaylistsPage({ playlists, query, onCreatePlaylist, onDe
                   : <Icon name="playlist" size={18} className="playlist-icon" />}
               </span>
               <span className="playlist-name">{pl.name}</span>
-              <span className="playlist-count">{pl.video_count}<span className="playlist-count-label">video{pl.video_count === 1 ? "" : "s"}</span></span>
+              <span className="card-count"><span className="card-count-n">{pl.video_count}</span><span className="card-count-label">video{pl.video_count === 1 ? "" : "s"}</span></span>
               <button
                 className="del-btn del-btn-danger"
                 title="Delete playlist"

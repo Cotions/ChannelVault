@@ -96,9 +96,6 @@ function PlaylistPageBody({ libraryVersion, query, onEdit, onFetchMeta, onPlayli
         </button>
         <h2 className="artist-page-title">{playlist ? playlist.name : "…"}</h2>
         {videos.length > 0 && (
-          <span className="artist-badge">{videos.length} video{videos.length !== 1 ? "s" : ""}</span>
-        )}
-        {videos.length > 0 && (
           <button
             className="btn-primary btn-export"
             onClick={() => playQueue(
@@ -109,16 +106,19 @@ function PlaylistPageBody({ libraryVersion, query, onEdit, onFetchMeta, onPlayli
             <Icon name="play" size={13} className="icon-fill" />Play all
           </button>
         )}
-        {videos.length > 1 && (
-          <SortControls sort={sort} dir={dir} onSort={setSort} onDir={setDir} />
-        )}
-        {videos.length > 0 && (
-          <div className="layout-toggle">
-            <button className={`btn-ghost${layout === "grid" ? " active" : ""}`} onClick={() => switchLayout("grid")} title="Grid view"><Icon name="grid" size={15} /></button>
-            <button className={`btn-ghost${layout === "list" ? " active" : ""}`} onClick={() => switchLayout("list")} title="List view"><Icon name="list" size={15} /></button>
-          </div>
-        )}
       </div>
+      {/* Count, sort and view above the grid, as on the artist and tag pages. */}
+      {videos.length > 0 && (
+        <div className="grid-toolbar">
+          <span className="page-count">{videos.length.toLocaleString()} video{videos.length !== 1 ? "s" : ""}</span>
+          <span className="page-head-spacer" />
+          {videos.length > 1 && <SortControls sort={sort} dir={dir} onSort={setSort} onDir={setDir} />}
+          <div className="layout-toggle">
+            <button className={`btn-ghost${layout === "grid" ? " active" : ""}`} onClick={() => switchLayout("grid")} title="Grid view" aria-label="Grid view"><Icon name="grid" size={16} /></button>
+            <button className={`btn-ghost${layout === "list" ? " active" : ""}`} onClick={() => switchLayout("list")} title="List view" aria-label="List view"><Icon name="list" size={16} /></button>
+          </div>
+        </div>
+      )}
 
       {videos.length === 0 ? (
         <div className="empty">Playlist is empty. Add videos with the + button on any video card.</div>
