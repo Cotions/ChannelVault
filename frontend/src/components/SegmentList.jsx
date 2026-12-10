@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { fmtTime, parseTime } from "../lib/fmt";
+import { chapterForPart } from "../lib/chapters";
 import TagChip from "./TagChip";
 import TagPicker from "./TagPicker";
 import Icon from "./Icon";
@@ -31,7 +32,7 @@ function useActiveSegments(videoRef, key, segments) {
    Time fields accept "12:30", "1:02:09" or plain seconds; the "now" buttons
    copy the playhead so a range can be marked while watching. */
 export default function SegmentList({
-  segments = [], allTags = [], videoRef, playbackKey, duration = 0,
+  segments = [], chapters = [], allTags = [], videoRef, playbackKey, duration = 0,
   onSeek, selectedId, onSelect,
   onCreate, onUpdate, onDelete, onAddTag, onRemoveTag,
   playTags = [], onPlayTag, busy = false,
@@ -267,7 +268,10 @@ export default function SegmentList({
               <div className="seg-main">
                 <div className="seg-title" onDoubleClick={() => startEdit(s)} title="Double-click to edit">
                   {s.title || <span className="seg-untitled">Untitled</span>}
-                  {s.source === "chapter" && <span className="seg-source" title="Read from the file's chapters">chapter</span>}
+                  {(() => {
+                    const c = chapterForPart(s, chapters);
+                    return c && <span className="seg-source" title={`Lines up with the chapter "${c.title || fmtTime(c.start)}"`}>chapter</span>;
+                  })()}
                 </div>
                 <div className="seg-tags" onClick={e => e.stopPropagation()}>
                 {(s.tags || []).map(t => (

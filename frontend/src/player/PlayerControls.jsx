@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { usePlayer } from "./playerContext";
 import { fmtTime } from "../lib/fmt";
+import { chapterAt } from "../lib/chapters";
 import Icon from "../components/Icon";
 
 /* The player's own chrome, replacing the browser's.
@@ -47,7 +48,7 @@ const pct = (v, total) => `${Math.min(100, Math.max(0, total ? (v / total) * 100
 export default function PlayerControls({ compact = false }) {
   const player = usePlayer();
   const {
-    videoRef, activeId, queue, segments, audioTracks, audioTrack, selectAudioTrack,
+    videoRef, activeId, queue, segments, chapters, audioTracks, audioTrack, selectAudioTrack,
     volume, setVolume, muted, setMuted, levelling, setLevelling,
     rate, setRate, fullscreen, toggleFullscreen, seek, queueNext, queuePrev,
   } = player;
@@ -60,6 +61,9 @@ export default function PlayerControls({ compact = false }) {
   const headRef  = useRef(null);
   const tipRef   = useRef(null);
   const timeRef  = useRef(null);
+  const chapRef  = useRef(null);
+  const chaptersRef = useRef(chapters);
+  useEffect(() => { chaptersRef.current = chapters; }, [chapters]);
   const scrubRef = useRef(false);
 
   const [duration, setDuration] = useState(0);
@@ -93,7 +97,7 @@ export default function PlayerControls({ compact = false }) {
   // Each value is written only when it changed: a paused video, or the buffer
   // bar between downloads, would otherwise cost a style pass every frame.
   useEffect(() => {
-    let raf, lastSec = -1, lastP = "", lastBuf = "";
+    let raf, lastSec = -1, lastP = "", lastBuf = "", lastChaps = null, lastChap = -2;
     const paint = () => {
       const el = videoRef.current;
       const total = el && Number.isFinite(el.duration) ? el.duration : 0;
@@ -108,6 +112,13 @@ export default function PlayerControls({ compact = false }) {
         if (sec !== lastSec && timeRef.current) {
           lastSec = sec;
           timeRef.current.textContent = fmtTime(el.currentTime);
+        }
+        // The chapter playing now, beside the clock as YouTube has it.
+        const chaps = chaptersRef.current;
+        const ci = chapterAt(chaps, el.currentTime);
+        if ((ci !== lastChap || chaps !== lastChaps) && chapRef.current) {
+          lastChap = ci; lastChaps = chaps;
+          chapRef.current.textContent = chaps?.[ci]?.title || "";
         }
         if (bufRef.current && el.buffered.length) {
           const b = pct(el.buffered.end(el.buffered.length - 1), total);
@@ -222,7 +233,9 @@ export default function PlayerControls({ compact = false }) {
     const seg = (segments || [])
       .filter(s => at >= s.start_secs && at <= s.end_secs)
       .sort((a, b) => (a.end_secs - a.start_secs) - (b.end_secs - b.start_secs))[0];
-    tip.textContent = seg ? `${fmtTime(at)} · ${seg.title || seg.tags?.[0]?.name || "part"}` : fmtTime(at);
+    // No part there: the chapter, as YouTube's tooltip shows it.
+    const label = seg ? seg.title || seg.tags?.[0]?.name || "part" : chapters?.[chapterAt(chapters, at)]?.title;
+    tip.textContent = label ? `${fmtTime(at)} · ${label}` : fmtTime(at);
     tip.style.left = `${f * 100}%`;
     tip.style.opacity = 1;
   }
@@ -346,6 +359,10 @@ export default function PlayerControls({ compact = false }) {
             }}
           />
         ))}
+        {/* Chapter starts cut small gaps into the bar, like YouTube's. */}
+        {total > 0 && (chapters || []).filter(c => c.start > 0 && c.start < total).map(c => (
+          <div key={c.start} className="cv-scrub-tick" style={{ left: pct(c.start, total) }} />
+        ))}
         <div className="cv-scrub-head" ref={headRef} />
         <div className="cv-scrub-tip"  ref={tipRef} />
       </div>
@@ -369,6 +386,7 @@ export default function PlayerControls({ compact = false }) {
           <span className="cv-time-sep">/</span>
           {fmtTime(total)}
         </span>
+        {chapters?.length > 0 && <span className="cv-chapter" ref={chapRef} />}
 
         <span className="cv-ctl-gap" />
 

@@ -1150,6 +1150,18 @@ def init_db():
             rated_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    # Chapters for the player, worked out on first view: the file's own, or a
+    # timestamp list in the description. `cache_key` says what they were worked
+    # out from (file, its mtime, ffprobe present, description); any change and
+    # they are worked out again. Apart from segments, which the user edits.
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS video_chapters (
+            video_id  TEXT PRIMARY KEY,
+            cache_key TEXT NOT NULL,
+            source    TEXT,
+            chapters  TEXT NOT NULL
+        )
+    ''')
     conn.execute("CREATE INDEX IF NOT EXISTS idx_feed_items_channel ON feed_items(channel_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_audio_tracks_video ON audio_tracks(video_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_segments_video ON segments(video_id)")
@@ -1424,20 +1436,6 @@ def process_video_file(file_path):
 
         result.update({"status": "tracked", "title": title, "video_id": video_id})
         print(f"[tracker] Tracked: {title} ({video_id})")
-        # Embedded chapters become segments, once per video: a rescan never
-        # brings back segments the user edited or deleted.
-        try:
-            chapters = _chapters_once(video_id, file_path)
-            if chapters:
-                with _db_lock:
-                    conn = get_conn()
-                    added = _import_chapters(conn, video_id, file_path, replace=False, chapters=chapters)
-                    if added:
-                        _apply_rules(conn, video_ids=[video_id])
-                    conn.commit()
-                    conn.close()
-        except Exception as e:
-            print(f"[segments] chapter import failed for {video_id}: {e}")
         # Copy thumbnail into each collaborating artist's folder. No sidecar
         # image (audio downloads usually embed theirs) → pull the embedded one.
         src = _sidecar_thumb(file_path)
@@ -3946,6 +3944,7 @@ def _purge_entry(conn, video_id):
     conn.execute("DELETE FROM segment_tags WHERE segment_id IN (SELECT id FROM segments WHERE video_id = ?)", (video_id,))
     conn.execute("DELETE FROM segments WHERE video_id = ?", (video_id,))
     conn.execute("DELETE FROM video_tags WHERE video_id = ?", (video_id,))
+    conn.execute("DELETE FROM video_chapters WHERE video_id = ?", (video_id,))
     shutil.rmtree(_thumb_versions_dir(video_id), ignore_errors=True)   # fetched thumbs die with the entry
 
 
@@ -7219,6 +7218,7 @@ def _attach_tags(conn, videos):
             SELECT video_id, tag_id FROM video_tags
             UNION
             SELECT s.video_id, st.tag_id FROM segment_tags st JOIN segments s ON s.id = st.segment_id
+            WHERE s.source != 'chapter'
         ) x
         JOIN tags t ON t.id = x.tag_id
         ORDER BY t.name COLLATE NOCASE
@@ -7231,9 +7231,13 @@ def _attach_tags(conn, videos):
     return videos
 
 
+# Parts the scan once made out of a file's chapters, never touched since
+# (source 'chapter'), are kept but hidden: chapters are only for finding your
+# way in a video, they don't show up as parts, in tags or in search. Editing
+# or tagging one made it 'manual', the user's own.
 def _segments_for(conn, video_id):
     segs = [dict(r) for r in conn.execute(
-        "SELECT * FROM segments WHERE video_id = ? ORDER BY start_secs, end_secs", (video_id,)
+        "SELECT * FROM segments WHERE video_id = ? AND source != 'chapter' ORDER BY start_secs, end_secs", (video_id,)
     ).fetchall()]
     if segs:
         ids = [s["id"] for s in segs]
@@ -7249,62 +7253,6 @@ def _segments_for(conn, video_id):
         for s in segs:
             s["tags"] = by_seg.get(s["id"], [])
     return segs
-
-
-def _chapters_to_import(video_id, file_path):
-    """Chapters for a video that has no segments yet, read without holding the
-    DB lock (ffprobe can take seconds). [] when there's nothing to import."""
-    conn = get_conn()
-    has_any = conn.execute("SELECT 1 FROM segments WHERE video_id = ? LIMIT 1", (video_id,)).fetchone()
-    conn.close()
-    return [] if has_any else (_read_chapters(file_path) or [])
-
-
-def _chapters_once(video_id, file_path):
-    """_chapters_to_import for the scan: only the first time a video is seen,
-    so deleting a video's segments sticks. Marks the video checked."""
-    conn = get_conn()
-    row = conn.execute("SELECT chapters_checked FROM downloaded_videos WHERE video_id = ?", (video_id,)).fetchone()
-    conn.close()
-    if not row or row["chapters_checked"]:
-        return []
-    chapters = _chapters_to_import(video_id, file_path)
-    with _db_lock:
-        conn = get_conn()
-        conn.execute("UPDATE downloaded_videos SET chapters_checked = 1 WHERE video_id = ?", (video_id,))
-        conn.commit()
-        conn.close()
-    return chapters
-
-
-def _import_chapters(conn, video_id, file_path, replace=False, chapters=None):
-    """Turn embedded chapters into `source='chapter'` segments. Returns how many
-    were added. With replace=False a video that already has segments is left
-    alone; with replace=True only the chapter-sourced ones are swapped out."""
-    has_any = conn.execute("SELECT 1 FROM segments WHERE video_id = ? LIMIT 1", (video_id,)).fetchone()
-    if has_any and not replace:
-        return 0
-    if chapters is None:
-        chapters = _read_chapters(file_path)
-    if not chapters:
-        return 0
-    if replace:
-        conn.execute('''DELETE FROM segment_tags WHERE segment_id IN
-                        (SELECT id FROM segments WHERE video_id = ? AND source = 'chapter')''', (video_id,))
-        conn.execute("DELETE FROM segments WHERE video_id = ? AND source = 'chapter'", (video_id,))
-        # A chapter the user edited or tagged stays (as 'manual'); don't add
-        # the original back next to it.
-        kept = [r[0] for r in conn.execute("SELECT COALESCE(chapter_start, start_secs) FROM segments "
-                                           "WHERE video_id = ?", (video_id,))]
-        chapters = [c for c in chapters if not any(abs(c["start"] - k) < 0.5 for k in kept)]
-        if not chapters:
-            return 0
-    conn.executemany(
-        "INSERT INTO segments (video_id, start_secs, end_secs, title, source, chapter_start) "
-        "VALUES (?, ?, ?, ?, 'chapter', ?)",
-        [(video_id, c["start"], c["end"], c["title"], c["start"]) for c in chapters],
-    )
-    return len(chapters)
 
 
 def _fold(text):
@@ -7326,15 +7274,15 @@ def _apply_rules(conn, video_ids=None, segment_ids=None):
         return {"segments": 0, "videos": 0}
     if segment_ids is not None:
         marks = ",".join("?" * len(segment_ids)) or "NULL"
-        segs  = conn.execute(f"SELECT id, title FROM segments WHERE id IN ({marks})", list(segment_ids)).fetchall()
+        segs  = conn.execute(f"SELECT id, title FROM segments WHERE id IN ({marks}) AND source != 'chapter'", list(segment_ids)).fetchall()
         vids  = []
     elif video_ids:
         marks  = ",".join("?" * len(video_ids))
         params = list(video_ids)
-        segs = conn.execute(f"SELECT id, title FROM segments WHERE video_id IN ({marks})", params).fetchall()
+        segs = conn.execute(f"SELECT id, title FROM segments WHERE video_id IN ({marks}) AND source != 'chapter'", params).fetchall()
         vids = conn.execute(f"SELECT video_id, title FROM downloaded_videos WHERE status = 'downloaded' AND video_id IN ({marks})", params).fetchall()
     else:
-        segs = conn.execute("SELECT id, title FROM segments").fetchall()
+        segs = conn.execute("SELECT id, title FROM segments WHERE source != 'chapter'").fetchall()
         vids = conn.execute("SELECT video_id, title FROM downloaded_videos WHERE status = 'downloaded'").fetchall()
     added = {"segments": 0, "videos": 0}
     for rule in rules:
@@ -7373,12 +7321,12 @@ def list_tags():
         SELECT t.id, t.name, t.color, t.created_at,
                (SELECT COUNT(*) FROM segment_tags st JOIN segments s ON s.id = st.segment_id
                     JOIN downloaded_videos v ON v.video_id = s.video_id AND v.status = 'downloaded'
-                    WHERE st.tag_id = t.id) AS segment_count,
+                    WHERE st.tag_id = t.id AND s.source != 'chapter') AS segment_count,
                (SELECT COUNT(DISTINCT x.video_id) FROM (
                     SELECT video_id FROM video_tags WHERE tag_id = t.id
                     UNION
                     SELECT s.video_id FROM segment_tags st JOIN segments s ON s.id = st.segment_id
-                    WHERE st.tag_id = t.id
+                    WHERE st.tag_id = t.id AND s.source != 'chapter'
                ) x JOIN downloaded_videos v ON v.video_id = x.video_id AND v.status = 'downloaded') AS video_count
         FROM tags t ORDER BY t.name COLLATE NOCASE
     ''').fetchall()
@@ -7475,7 +7423,7 @@ def tag_videos(tag_id):
         WHERE v.status = 'downloaded' AND v.video_id IN (
             SELECT video_id FROM video_tags WHERE tag_id = ?
             UNION
-            SELECT s.video_id FROM segment_tags st JOIN segments s ON s.id = st.segment_id WHERE st.tag_id = ?
+            SELECT s.video_id FROM segment_tags st JOIN segments s ON s.id = st.segment_id WHERE st.tag_id = ? AND s.source != 'chapter'
         )
         ORDER BY v.downloaded_at DESC
     ''', (tag_id, tag_id)).fetchall()
@@ -7484,7 +7432,7 @@ def tag_videos(tag_id):
     segs = conn.execute('''
         SELECT s.id, s.video_id, s.start_secs, s.end_secs, s.title
         FROM segment_tags st JOIN segments s ON s.id = st.segment_id
-        WHERE st.tag_id = ? ORDER BY s.video_id, s.start_secs
+        WHERE st.tag_id = ? AND s.source != 'chapter' ORDER BY s.video_id, s.start_secs
     ''', (tag_id,)).fetchall()
     direct = {r["video_id"] for r in conn.execute("SELECT video_id FROM video_tags WHERE tag_id = ?", (tag_id,))}
     conn.close()
@@ -7513,7 +7461,7 @@ def tag_segments(tag_id):
         FROM segment_tags st
         JOIN segments s ON s.id = st.segment_id
         JOIN downloaded_videos v ON v.video_id = s.video_id AND v.status = 'downloaded'
-        WHERE st.tag_id = ?
+        WHERE st.tag_id = ? AND s.source != 'chapter'
     ''', (tag_id,)).fetchall()
     items = [dict(r) for r in rows]
     covered = {i["video_id"] for i in items}
@@ -7617,6 +7565,9 @@ def create_segment(video_id):
     if start is None or end is None or end <= start:
         return jsonify({"ok": False, "error": "need 0 <= start_secs < end_secs"}), 400
     title = _body_str(body, "title") or None
+    # Made from a chapter: remember where it started, so the chapter list and
+    # the part keep knowing they match after the part is moved.
+    chap  = _parse_secs(body.get("chapter_start")) if "chapter_start" in body else None
     tags  = body.get("tags")
     names = [n for n in (tags if isinstance(tags, list) else []) if isinstance(n, str) and n.strip()]
     with _db_lock:
@@ -7631,8 +7582,9 @@ def create_segment(video_id):
                 conn.close()
                 return jsonify({"ok": False, "error": "start is past the end of the video"}), 400
         cur = conn.execute(
-            "INSERT INTO segments (video_id, start_secs, end_secs, title, source) VALUES (?, ?, ?, ?, 'manual')",
-            (video_id, start, end, title),
+            "INSERT INTO segments (video_id, start_secs, end_secs, title, source, chapter_start) "
+            "VALUES (?, ?, ?, ?, 'manual', ?)",
+            (video_id, start, end, title, chap),
         )
         seg_id = cur.lastrowid
         for n in names:
@@ -7752,75 +7704,94 @@ def remove_video_tag(video_id, tag_id):
     return jsonify({"ok": True})
 
 
-@app.post("/videos/<vid:video_id>/segments/import-chapters")
-def import_chapters(video_id):
-    """Re-read the file's embedded chapters. Chapter-sourced segments are
-    replaced; hand-drawn ones are kept."""
+# ---- chapters ---------------------------------------------------------------
+# Read-only chapters for the player (list, seek bar ticks, current title).
+
+_DESC_CHAPTER_RE = re.compile(r"^\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*[-–:]?\s*(.+)$")
+
+
+def _hms(text):
+    secs = 0
+    for part in text.split(":"):
+        secs = secs * 60 + int(part)
+    return secs
+
+
+def _desc_chapters(description, duration=None):
+    """Chapters from a "0:00 Intro" list in the description, YouTube's rule:
+    starts at 0:00, goes up, at least two. The list runs from its 0:00 line to
+    the first line that goes back in time. [] when there is no such list."""
+    found = []
+    for line in (description or "").splitlines():
+        m = _DESC_CHAPTER_RE.match(line)
+        if not m:
+            continue
+        start, title = _hms(m.group(1)), m.group(2).strip()
+        if not found:
+            if start == 0:
+                found.append((start, title))
+            continue
+        if start <= found[-1][0] or (duration and start >= duration):
+            break
+        found.append((start, title))
+    if len(found) < 2:
+        return []
+    ends = [s for s, _ in found[1:]] + [duration or None]
+    return [{"start": float(s), "end": float(e) if e else None, "title": t or None}
+            for (s, t), e in zip(found, ends)]
+
+
+def _file_chapters(path):
+    """The file's embedded chapters, a chapter muxed in twice (MP4 text track
+    and chpl) kept once. [] without ffprobe or with fewer than two."""
+    if not path or not shutil.which("ffprobe"):
+        return []
+    seen, out = set(), []
+    for c in _read_chapters(path):
+        key = (round(c["start"], 2), c["title"])
+        if key not in seen:
+            seen.add(key)
+            out.append(c)
+    return out if len(out) >= 2 else []
+
+
+@app.get("/chapters/<vid:video_id>")
+def get_chapters(video_id):
+    """Chapters as [{start, end, title}] plus where they came from ('file',
+    'description' or null). Cached until the file or description changes."""
     conn = get_conn()
-    row = conn.execute("SELECT file_path FROM downloaded_videos WHERE video_id = ?", (video_id,)).fetchone()
+    row = conn.execute("SELECT file_path, description, duration_secs FROM downloaded_videos WHERE video_id = ?",
+                       (video_id,)).fetchone()
+    if not row:
+        conn.close()
+        return jsonify({"ok": False, "error": "not in the library"}), 404
+    path = _under_media_roots(resolve_media_path(row["file_path"])) if row["file_path"] else None
+    try:
+        mtime = os.path.getmtime(path) if path else None
+    except OSError:
+        path = mtime = None
+    desc = row["description"] or ""
+    key = json.dumps([path, mtime, bool(shutil.which("ffprobe")),
+                      hashlib.sha1(desc.encode("utf-8", "replace")).hexdigest()])
+    hit = conn.execute("SELECT cache_key, source, chapters FROM video_chapters WHERE video_id = ?",
+                       (video_id,)).fetchone()
     conn.close()
-    path = resolve_media_path(row["file_path"]) if row and row["file_path"] else None
-    if not path:
-        return jsonify({"ok": False, "error": "file missing on disk"}), 404
+    if hit and hit["cache_key"] == key:
+        return jsonify({"ok": True, "source": hit["source"], "chapters": json.loads(hit["chapters"])})
+
+    chapters, source = _file_chapters(path), "file"
+    if not chapters:
+        chapters, source = _desc_chapters(desc, row["duration_secs"]), "description"
+    if not chapters:
+        source = None
     with _db_lock:
         conn = get_conn()
-        added = _import_chapters(conn, video_id, path, replace=True)
-        if added:
-            _apply_rules(conn, segment_ids=[r[0] for r in conn.execute(
-                "SELECT id FROM segments WHERE video_id = ? AND source = 'chapter'", (video_id,))])
+        conn.execute("INSERT OR REPLACE INTO video_chapters (video_id, cache_key, source, chapters) VALUES (?, ?, ?, ?)",
+                     (video_id, key, source, json.dumps(chapters)))
         conn.commit()
-        segs = _segments_for(conn, video_id)
         conn.close()
-    return jsonify({"ok": True, "added": added, "segments": segs})
+    return jsonify({"ok": True, "source": source, "chapters": chapters})
 
-
-@app.post("/segments/backfill")
-def backfill_segments():
-    """Import chapters for every video that has no segments yet. Streams
-    progress like /scan so the UI can show a running count."""
-    conn = get_conn()
-    rows = conn.execute('''
-        SELECT video_id, file_path FROM downloaded_videos
-        WHERE status = 'downloaded' AND file_path IS NOT NULL
-          AND video_id NOT IN (SELECT DISTINCT video_id FROM segments)
-        ORDER BY downloaded_at DESC
-    ''').fetchall()
-    conn.close()
-    targets = [(r["video_id"], r["file_path"]) for r in rows]
-
-    def generate():
-        total = len(targets)
-        done = with_chapters = segments = missing = 0
-        yield f"data: {json.dumps({'type': 'start', 'total': total})}\n\n"
-        for vid, stored in targets:
-            path = resolve_media_path(stored)
-            if not path:
-                missing += 1
-            else:
-                try:
-                    chapters = _chapters_to_import(vid, path)
-                    n = 0
-                    if chapters:
-                        with _db_lock:
-                            conn = get_conn()
-                            n = _import_chapters(conn, vid, path, replace=False, chapters=chapters)
-                            if n:
-                                _apply_rules(conn, segment_ids=[r[0] for r in conn.execute(
-                                    "SELECT id FROM segments WHERE video_id = ?", (vid,))])
-                            conn.commit()
-                            conn.close()
-                    if n:
-                        with_chapters += 1
-                        segments += n
-                except Exception as e:
-                    print(f"[segments] backfill failed for {vid}: {e}")
-            done += 1
-            if done % 10 == 0 or done == total:
-                yield f"data: {json.dumps({'type': 'progress', 'done': done, 'total': total, 'with_chapters': with_chapters, 'segments': segments, 'missing': missing})}\n\n"
-        yield f"data: {json.dumps({'type': 'done', 'total': total, 'with_chapters': with_chapters, 'segments': segments, 'missing': missing})}\n\n"
-
-    return Response(stream_with_context(_stream_in_profile(generate())), mimetype="text/event-stream",
-                    headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 # ---------------------------------------------------------------------------

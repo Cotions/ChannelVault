@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { createTag, updateTag, deleteTag, addTagRule, deleteTagRule, applyTagRules, backfillSegments, getTagSegments } from "../lib/api";
+import { createTag, updateTag, deleteTag, addTagRule, deleteTagRule, applyTagRules, getTagSegments } from "../lib/api";
 import { playableItems } from "../lib/tagQueue";
 import Icon from "../components/Icon";
 import { usePlayer } from "../player/playerContext";
 
-/* One row per tag: colour, name, counts, keyword rules, delete. Plus the two
-   library-wide actions: run every rule, and read chapters out of files that
-   have no segments yet. */
+/* One row per tag: colour, name, counts, keyword rules, delete. Plus the
+   library-wide action: run every rule. */
 export default function TagsPage({ tags = [], query, onChanged }) {
   const navigate = useNavigate();
   const { playQueue } = usePlayer();
@@ -19,7 +18,6 @@ export default function TagsPage({ tags = [], query, onChanged }) {
   const [confirmId, setConfirmId] = useState(null);
   const [ruleText,  setRuleText]  = useState("");
   const [toast,     setToast]     = useState(null);
-  const [backfill,  setBackfill]  = useState(null); // null | {done,total,with_chapters,segments}
 
   const q = (query || "").trim().toLowerCase();
   const shown = q
@@ -93,24 +91,6 @@ export default function TagsPage({ tags = [], query, onChanged }) {
     else setToast("Auto-tag failed.");
   }
 
-  async function handleBackfill() {
-    setBackfill({ done: 0, total: 0, with_chapters: 0, segments: 0 });
-    try {
-      await backfillSegments(ev => {
-        if (ev.type === "start") setBackfill(b => ({ ...b, total: ev.total }));
-        else setBackfill(b => ({ ...b, ...ev }));
-        if (ev.type === "done") {
-          setToast(`Chapters read from ${ev.with_chapters} video${ev.with_chapters === 1 ? "" : "s"}: ${ev.segments} new part${ev.segments === 1 ? "" : "s"}.`);
-        }
-      });
-      await onChanged?.();
-    } catch {
-      setToast("Import failed. Is the backend running?");
-    } finally {
-      setBackfill(null);
-    }
-  }
-
   async function playTag(t) {
     let r;
     try { r = await getTagSegments(t.id); }
@@ -130,9 +110,6 @@ export default function TagsPage({ tags = [], query, onChanged }) {
         {toast && <span className="fetch-timer">{toast}</span>}
         <button className="btn-secondary btn-export" onClick={handleApplyRules} disabled={busy || totalRules === 0} title={totalRules ? "Run every tag's auto-tag words over the whole library. Only adds tags." : "Add auto-tag words to a tag first"}>
           <Icon name="sparkle" size={14} className={busy ? "spin" : ""} /> Auto-tag all
-        </button>
-        <button className="btn-secondary btn-export" onClick={handleBackfill} disabled={busy || backfill != null} title="Turn the chapters inside your video files into parts, for videos with no parts yet">
-          <Icon name="scissors" size={14} /> {backfill ? `Reading ${backfill.done}/${backfill.total || "…"}` : "Import chapters"}
         </button>
       </div>
 
