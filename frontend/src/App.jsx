@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Routes, Route, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { getConfig, getVideos, getVideo, getWanted, getIgnored, deleteVideo, removeMark, fetchMetadata, getPlaylists, createPlaylist, deletePlaylist, addToPlaylist, removeFromPlaylist, getTags, getProfiles, shutdownApp, getFeedCount } from "./lib/api";
 import Icon            from "./components/Icon";
@@ -33,6 +33,11 @@ import { clearDescriptionHits } from "./lib/descSearch";
 function dropDeletedTags(ids, tags) {
   const next = ids.filter(id => tags.some(t => t.id === id));
   return next.length === ids.length ? ids : next;
+}
+
+// "3,5" from the address; anything that isn't a tag id is dropped.
+function parseIds(s) {
+  return [...new Set((s || "").split(",").map(Number).filter(n => Number.isInteger(n) && n > 0))];
 }
 
 function searchScope(path) {
@@ -78,15 +83,50 @@ export default function App() {
   // the typing to the library.
   const scope = searchScope(location.pathname);
   const [search, setSearch] = useState({ q: "", path: "/" });
-  const query = search.path === location.pathname ? search.q : "";
+  // Both are mirrored in the address (/?q=ear+cleaning&tags=3), so a reload or
+  // a bookmark keeps them. The address wins; the state remembers them for a
+  // visit that comes without (the Library link).
+  const params  = new URLSearchParams(location.search);
+  const urlQ    = scope ? params.get("q") : null;
+  const tagsArg = onLibrary ? params.get("tags") : null;
+  const urlTags = useMemo(() => (tagsArg == null ? null : parseIds(tagsArg)), [tagsArg]);   // one array per address, or the grid refilters every render
+  const query   = urlQ ?? (search.path === location.pathname ? search.q : "");
+  const tagIdsShown = useMemo(
+    () => (urlTags ? (online ? dropDeletedTags(urlTags, tags) : urlTags) : tagIds),
+    [urlTags, online, tags, tagIds],
+  );
+  // Typing or ticking rewrites this entry instead of stacking history, and
+  // keeps the scroll where it is.
+  function replaceParams(changes) {
+    const next = new URLSearchParams(location.search);
+    for (const [k, v] of Object.entries(changes)) v ? next.set(k, v) : next.delete(k);
+    const s = next.toString();
+    navigate({ pathname: location.pathname, search: s ? `?${s}` : "", hash: location.hash },
+             { replace: true, state: { keepScroll: true } });
+  }
+  function changeTagIds(fn) {
+    const next = typeof fn === "function" ? fn(tagIdsShown) : fn;
+    setTagIds(next);
+    if (onLibrary) replaceParams({ tags: next.join(",") });
+  }
+  // The address brought them (a reload, Back): remember them. A visit without
+  // them gets the remembered ones written back in.
+  useEffect(() => {
+    if (urlQ != null) setSearch(s => (s.q === urlQ && s.path === location.pathname ? s : { q: urlQ, path: location.pathname }));
+    if (urlTags) setTagIds(ids => (ids.join(",") === urlTags.join(",") ? ids : urlTags));
+    const missing = {};
+    if (scope && urlQ == null && search.path === location.pathname && search.q) missing.q = search.q;
+    if (onLibrary && !urlTags && tagIds.length) missing.tags = tagIds.join(",");
+    if (Object.keys(missing).length) replaceParams(missing);
+  }, [location.pathname, location.search]);   // eslint-disable-line react-hooks/exhaustive-deps
   // A detail page lights up the section it belongs to (/artist/x under Artists).
   const inTabs = /^\/($|inbox|artists?(\/|$)|tags?(\/|$))/.test(location.pathname) || location.pathname.startsWith("/video/");
   const sectionCls = (base, prefix) => ({ isActive }) =>
     `${base}${isActive || location.pathname.startsWith(prefix) ? " active" : ""}`;
   function setQuery(q) {
-    if (scope) { setSearch({ q, path: location.pathname }); return; }
+    if (scope) { setSearch({ q, path: location.pathname }); replaceParams({ q }); return; }
     setSearch({ q, path: "/" });
-    navigate("/");
+    navigate(q ? `/?${new URLSearchParams({ q })}` : "/");
   }
   // Phones get a bottom tab bar; "More" opens the full sidebar as a sheet.
   const [navOpen, setNavOpen] = useState(false);
@@ -343,9 +383,9 @@ export default function App() {
         {onLibrary && (
           <TagSelect
             tags={tags}
-            selected={tagIds}
-            onToggle={id => setTagIds(ids => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])}
-            onClear={() => setTagIds([])}
+            selected={tagIdsShown}
+            onToggle={id => changeTagIds(ids => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id])}
+            onClear={() => changeTagIds([])}
           />
         )}
         </div>
@@ -430,8 +470,8 @@ export default function App() {
                   videos={videos}
                   playlists={playlists}
                   tags={tags}
-                  tagIds={tagIds}
-                  onTagIds={setTagIds}
+                  tagIds={tagIdsShown}
+                  onTagIds={changeTagIds}
                   query={query}
                   onAddToPlaylist={handleAddToPlaylist}
                   onDelete={handleDelete}

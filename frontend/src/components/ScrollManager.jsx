@@ -36,6 +36,11 @@ export default function ScrollManager() {
   // user starts scrolling themselves.
   useLayoutEffect(() => {
     currentKey.current = location.key;
+    // Search or the tag filter rewrote the address: same page, stay put.
+    if (navType === "REPLACE" && location.state?.keepScroll) {
+      positions.current.set(location.key, window.scrollY);
+      return;
+    }
     if (navType !== "POP") {
       window.scrollTo(0, 0);
       return;
