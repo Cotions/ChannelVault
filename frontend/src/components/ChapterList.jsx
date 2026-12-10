@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { fmtTime } from "../lib/fmt";
-import { chapterAt } from "../lib/chapters";
+import { chapterAt, partForChapter } from "../lib/chapters";
 import Icon from "./Icon";
 
 /* The video's chapters as a short clickable list: a click seeks there, the one
    playing is lit. Like the segment list it listens to the <video> itself and
-   answers only when the playing chapter changes, not on every tick. */
-export default function ChapterList({ chapters = [], source, videoRef, playbackKey, onSeek }) {
+   answers only when the playing chapter changes, not on every tick.
+   Chapters are the creator's, for finding your way: they never become parts
+   (or reach tags and search) on their own. A chapter one of your parts lines
+   up with says so; any other can be copied into a part with one click. */
+export default function ChapterList({ chapters = [], source, videoRef, playbackKey, onSeek,
+                                      parts = [], busy = false, onMakePart, onShowPart }) {
   const [current, setCurrent] = useState(-1);
   const listRef = useRef(null);
 
@@ -40,18 +44,29 @@ export default function ChapterList({ chapters = [], source, videoRef, playbackK
         {source === "description" && <span className="chap-src" title="Read from the timestamps in the description">from description</span>}
       </div>
       <div className="chap-list" ref={listRef}>
-        {chapters.map((c, i) => (
-          <button
-            key={`${c.start}-${i}`}
-            type="button"
-            className={`chap-row${i === current ? " is-on" : ""}`}
-            onClick={() => onSeek?.(c.start)}
-            title={`Play from ${fmtTime(c.start)}`}
-          >
-            <span className="chap-time">{fmtTime(c.start)}</span>
-            <span className="chap-title">{c.title || <i>Chapter {i + 1}</i>}</span>
-          </button>
-        ))}
+        {chapters.map((c, i) => {
+          const part = partForChapter(c, parts);
+          return (
+            <div key={`${c.start}-${i}`} className={`chap-item${i === current ? " is-on" : ""}`}>
+              <button type="button" className="chap-row" onClick={() => onSeek?.(c.start)}
+                      title={`Play from ${fmtTime(c.start)}`}>
+                <span className="chap-time">{fmtTime(c.start)}</span>
+                <span className="chap-title">{c.title || <i>Chapter {i + 1}</i>}</span>
+              </button>
+              {part ? (
+                <button type="button" className="chap-part" onClick={() => onShowPart?.(part)}
+                        title={`Your part "${part.title || "Untitled"}" lines up with this chapter`}>
+                  <Icon name="check" size={11} />part
+                </button>
+              ) : onMakePart && (
+                <button type="button" className="chap-make" disabled={busy} onClick={() => onMakePart(c)}
+                        title="Make a part from this chapter, to tag it">
+                  <Icon name="plus" size={12} />
+                </button>
+              )}
+            </div>
+          );
+        })}
       </div>
     </section>
   );

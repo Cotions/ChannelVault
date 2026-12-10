@@ -206,8 +206,6 @@ export function addSegmentTag(id, name)      { return post(`/segments/${id}/tags
 export function removeSegmentTag(id, tagId)  { return del(`/segments/${id}/tags/${tagId}`); }
 export function addVideoTag(videoId, name)   { return post(`/videos/${videoId}/tags`, { name }); }
 export function removeVideoTag(videoId, tagId) { return del(`/videos/${videoId}/tags/${tagId}`); }
-export function importChapters(videoId)      { return post(`/videos/${videoId}/segments/import-chapters`, {}); }
-export function backfillSegments(onEvent)    { return stream("/segments/backfill", onEvent); }
 // Read-only chapters (the file's, or a 0:00 list in the description) for the player.
 export function getChapters(videoId)         { return get(`/chapters/${videoId}`); }
 

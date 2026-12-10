@@ -7,3 +7,17 @@ export function chapterAt(chapters, secs) {
   }
   return i;
 }
+
+/* A part and a chapter match when the part was made from that chapter (it
+   remembers where the chapter started, even after being moved) or simply
+   starts within a second of it. */
+function matches(part, chapter) {
+  if (part.chapter_start != null) return Math.abs(part.chapter_start - chapter.start) < 0.5;
+  return Math.abs(part.start_secs - chapter.start) < 1;
+}
+export function partForChapter(chapter, parts) {
+  return parts?.find(p => matches(p, chapter)) || null;
+}
+export function chapterForPart(part, chapters) {
+  return chapters?.find(c => matches(part, c)) || null;
+}

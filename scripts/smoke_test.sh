@@ -73,7 +73,6 @@ echo "-- tags and segments sit behind the header too"
 expect 403 /tags
 expect 200 /tags                   -H "$H"
 expect 200 /tags                   -H 'Accept: text/html'
-expect 403 /segments/backfill      -X POST
 expect 200 /tags                   -X POST -H "$H" -H 'Content-Type: application/json' -d '{"name":"smoke"}'
 expect 400 /tags                   -X POST -H "$H" -H 'Content-Type: application/json' -d '{"name":""}'
 expect 404 /videos/aaaaaaaaaaa/segments -X POST -H "$H" -H 'Content-Type: application/json' -d '{"start_secs":0,"end_secs":5}'

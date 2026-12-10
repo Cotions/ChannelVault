@@ -4,7 +4,7 @@ import { goBack } from "../lib/nav";
 import {
   thumbUrl, artistThumbUrl, getThumbnails, fetchThumbnail, thumbnailVersionUrl,
   getSegments, createSegment, updateSegment, deleteSegment, addSegmentTag, removeSegmentTag,
-  addVideoTag, removeVideoTag, importChapters, getTagSegments, getVideo, getChapters,
+  addVideoTag, removeVideoTag, getTagSegments, getVideo, getChapters,
 } from "../lib/api";
 import { artistsOf } from "../lib/artists";
 import { isYouTube, sourceLabel } from "../lib/source";
@@ -179,7 +179,12 @@ export default function VideoPage({ videos, tags = [], onTagsChanged, onEdit, on
   const handleRemoveSegTag  = (sid, tid)    => mutate(() => removeSegmentTag(sid, tid));
   const handleAddVideoTag   = name          => mutate(() => addVideoTag(id, name));
   const handleRemoveVideoTag = tag          => mutate(() => removeVideoTag(id, tag.id));
-  const handleImportChapters = ()           => mutate(() => importChapters(id));
+  // A chapter copied into a part of the user's own, which can then be tagged.
+  const handleMakePart = c => {
+    const end = c.end ?? (playback.duration || video.duration_secs);
+    if (!end || end <= c.start) return false;
+    return mutate(() => createSegment(id, { start_secs: c.start, end_secs: end, title: c.title || "", chapter_start: c.start }));
+  };
 
   async function handleAddToPlaylist(pl) {
     try {
@@ -348,8 +353,6 @@ export default function VideoPage({ videos, tags = [], onTagsChanged, onEdit, on
               fromYT && { label: "Refresh from YouTube", icon: "refresh", disabled: fetching, onClick: handleFetchMeta },
               fromYT && { label: "Get latest thumbnail", icon: "image", disabled: thumbBusy, onClick: handleFetchThumbnail },
               thumbs.length > 1 && { label: "Next thumbnail", icon: "cycle", hint: `${thumbIdx + 1} of ${thumbs.length}`, keepOpen: true, onClick: cycle },
-              video.file_path && { label: "Re-read chapters from file", icon: "refresh", disabled: segBusy, onClick: handleImportChapters,
-                title: "Read the chapters saved in the file again. Parts you made stay." },
               video.file_path && { label: "Write details to file", icon: "tag",
                 onClick: () => writeRef.current?.open(toolsRef.current?.getBoundingClientRect()) },
               { divider: true },
@@ -426,12 +429,17 @@ export default function VideoPage({ videos, tags = [], onTagsChanged, onEdit, on
         <ChapterList
           chapters={chapterList}
           source={chapters.source}
+          parts={segments}
+          busy={segBusy}
+          onMakePart={handleMakePart}
+          onShowPart={p => { setSelectedSeg(p.id); seek(p.start_secs); }}
           videoRef={player.videoRef}
           playbackKey={player.activeId}
           onSeek={secs => seek(secs)}
         />
         <SegmentList
           segments={segments}
+          chapters={chapterList}
           allTags={tags}
           videoRef={player.videoRef}
           playbackKey={player.activeId}
