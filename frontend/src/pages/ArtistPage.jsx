@@ -380,7 +380,7 @@ function ArtistPageBody({ videos, wanted, ignored, query, rating: ratingSettings
       {tab === "videos" && artistVideos.length > 0 && (
         <>
           <div className="grid-toolbar">
-            <span className="grid-toolbar-count">{artistVideos.length.toLocaleString()} video{artistVideos.length !== 1 ? "s" : ""}</span>
+            <span className="page-count">{artistVideos.length.toLocaleString()} video{artistVideos.length !== 1 ? "s" : ""}</span>
             <span className="page-head-spacer" />
             {artistVideos.length > 1 && <SortControls sort={sort} dir={dir} onSort={setSort} onDir={setDir} />}
             <div className="layout-toggle">
