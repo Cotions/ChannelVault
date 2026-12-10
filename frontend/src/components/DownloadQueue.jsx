@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useDownloads, isActive, cancelJob, retryJob, removeJob, clearJobs, qualityLabel } from "../lib/downloads";
+import { createPortal } from "react-dom";
+import { useDownloads, isActive, cancelJob, retryJob, removeJob, clearJobs, queueDownload, qualityLabel } from "../lib/downloads";
+import { DownloadDialog } from "./DownloadButton";
 import Icon from "./Icon";
 
 function statusLine(j, paused) {
@@ -26,16 +28,17 @@ function status(j) {
 export default function DownloadQueue() {
   const { jobs, paused } = useDownloads();
   const [open, setOpen] = useState(false);
+  const [redo, setRedo] = useState(null);     // the failed job whose quality is being changed
   const wrapRef = useRef(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || redo) return;
     function onDown(e) { if (!wrapRef.current?.contains(e.target)) setOpen(false); }
     function onKey(e)  { if (e.key === "Escape") setOpen(false); }
     document.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("mousedown", onDown); window.removeEventListener("keydown", onKey); };
-  }, [open]);
+  }, [open, redo]);
 
   const active  = jobs.filter(isActive);
   const failed  = jobs.filter(j => j.status === "failed");
@@ -75,8 +78,13 @@ export default function DownloadQueue() {
                   {isActive(j) && (
                     <button className="del-btn" title="Cancel" onClick={() => cancelJob(j.id)}><Icon name="close" /></button>
                   )}
+                  {j.status === "failed" && (
+                    <button className="del-btn" title="Retry at another quality (shows what this video has)"
+                            onClick={() => setRedo(j)}><Icon name="settings" /></button>
+                  )}
                   {(j.status === "failed" || j.status === "canceled") && (
-                    <button className="del-btn" title="Retry" onClick={() => retryJob(j.id)}><Icon name="refresh" /></button>
+                    <button className="del-btn" title={`Retry at ${qualityLabel(j.quality || "best")}`}
+                            onClick={() => retryJob(j.id)}><Icon name="refresh" /></button>
                   )}
                   {!isActive(j) && (
                     <button className="del-btn" title="Remove from the list (and delete what it downloaded so far)"
@@ -85,6 +93,15 @@ export default function DownloadQueue() {
                 </div>
               ))}
             </div>
+          )}
+          {redo && createPortal(
+            <DownloadDialog
+              video={{ video_id: redo.video_id, title: redo.title, channel_name: redo.channel_name }}
+              failed={redo}
+              onStart={q => { const v = redo; setRedo(null); queueDownload(v, q); }}
+              onClose={() => setRedo(null)}
+            />,
+            document.body,
           )}
           {finished && (
             <button type="button" className="btn-ghost dl-queue-clear" onClick={clearJobs}
