@@ -3504,6 +3504,18 @@ a.creator-profile-handle:hover { text-decoration: underline; }
 .uploads-tag.is-gone { color: #ffb3b5; background: rgba(229, 72, 77, 0.12); }
 .uploads-tag.is-vault { color: var(--accent-text); background: rgba(var(--accent-rgb), 0.14); }
 
+/* Retry dialog: why the last try failed, and why yt-dlp lists nothing. */
+.dl-dialog-failed {
+  display: flex; gap: 8px; align-items: flex-start;
+  margin: 0 0 12px; padding: 8px 10px; border-radius: 6px;
+  border-left: 3px solid var(--danger); background: rgba(255, 90, 95, 0.08);
+  color: #ffb3b5; font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.dl-dialog-failed svg { flex: none; margin-top: 2px; }
+.dl-dialog-problem {
+  margin: 6px 0 10px; color: #ffb3b5; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere;
+}
+
 @media (max-width: 720px) {
   header { padding: 10px 12px; gap: 10px; }
   header h1 { display: none; }

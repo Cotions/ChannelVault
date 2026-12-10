@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useDownloads, queueDownload, retryJob, prefFor, QUALITIES, qualityLabel, formatSize } from "../lib/downloads";
+import { useDownloads, queueDownload, prefFor, QUALITIES, qualityLabel, formatSize } from "../lib/downloads";
 import { getDownloadFormats } from "../lib/api";
 import { artistsOf } from "../lib/artists";
 import { fmtDuration } from "../lib/fmt";
@@ -10,7 +10,8 @@ import Icon from "./Icon";
    yt-dlp isn't installed; once queued it shows the job's state instead.
    The button opens a dialog to pick the quality (the creator's default is
    preselected, and yt-dlp is asked what this video really has); nothing
-   starts until the dialog's Download is clicked. A failed job retries as is. */
+   starts until the dialog's Download is clicked. A failed job opens the same
+   dialog, with why it failed, so it can be tried again at another quality. */
 export default function DownloadButton({ video, className = "btn-ghost" }) {
   const { installed, jobs, prefs, paused } = useDownloads();
   const [busy, setBusy] = useState(false);
@@ -32,13 +33,6 @@ export default function DownloadButton({ video, className = "btn-ghost" }) {
     if (!r.ok) setErr(r.error || "Could not queue the download");
   }
 
-  async function retry() {
-    setBusy(true);
-    setErr(null);
-    await retryJob(job.id);
-    setBusy(false);
-  }
-
   let label = "Download", icon = "download", off = busy;
   let title = "Pick a quality and download it into the library with yt-dlp";
   if (job?.status === "queued")  {
@@ -51,17 +45,18 @@ export default function DownloadButton({ video, className = "btn-ghost" }) {
     off = true; title = `Downloading (${qualityLabel(job.quality)})`;
   }
   if (job?.status === "done")    { label = "Downloaded"; icon = "check"; off = true; title = "In the library"; }
-  if (job?.status === "failed")  { label = "Retry"; icon = "warn"; title = `${job.error || "The download failed"} — click to try again (${qualityLabel(job.quality)})`; }
+  if (job?.status === "failed")  { label = "Retry"; icon = "warn"; title = `${job.error || "The download failed"} — click to try again, at this or another quality (${qualityLabel(job.quality)})`; }
   if (err) { icon = "warn"; title = err; }
 
   return (
     <>
       <button className={`${className} dl-btn${job?.status === "failed" || err ? " is-failed" : ""}`}
-              disabled={off} onClick={() => (job?.status === "failed" ? retry() : setOpen(true))} title={title}>
+              disabled={off} onClick={() => setOpen(true)} title={title}>
         <Icon name={icon} size={13} />{label}
       </button>
       {open && createPortal(
-        <DownloadDialog video={video} def={def} onStart={start} onClose={() => setOpen(false)} />,
+        <DownloadDialog video={video} def={def} failed={job?.status === "failed" ? job : null}
+                        onStart={start} onClose={() => setOpen(false)} />,
         document.body,
       )}
     </>
@@ -82,9 +77,11 @@ function fmtSecs(ms) {
   return s < 10 ? `${s.toFixed(1)}s` : `${Math.round(s)}s`;
 }
 
-function DownloadDialog({ video, def, onStart, onClose }) {
-  const [sizes, setSizes] = useState("loading");   // "loading", { heights, audio } or { error }
-  const [pick,  setPick]  = useState(def || "best");
+/* failed: the job that failed, when this is a retry. Its error is shown and
+   its quality preselected; picking another one retries at that one. */
+export function DownloadDialog({ video, def, failed = null, onStart, onClose }) {
+  const [sizes, setSizes] = useState("loading");   // "loading", { heights, audio, problem? } or { error }
+  const [pick,  setPick]  = useState(failed?.quality || def || "best");
   const [elapsed, setElapsed] = useState(0);          // ms since yt-dlp was asked
   const [took,    setTook]    = useState(null);       // ms it took to answer
   const downOnBackdrop = useRef(false);
@@ -136,7 +133,7 @@ function DownloadDialog({ video, def, onStart, onClose }) {
     >
       <form className="modal dl-dialog" onSubmit={e => { e.preventDefault(); onStart(chosen); }}>
         <div className="modal-header">
-          <span className="modal-title">Download</span>
+          <span className="modal-title">{failed ? "Retry download" : "Download"}</span>
           <button type="button" className="modal-close" onClick={onClose}><Icon name="close" /></button>
         </div>
         <div className="dl-dialog-video">
@@ -150,6 +147,13 @@ function DownloadDialog({ video, def, onStart, onClose }) {
             )}
           </div>
         </div>
+
+        {failed && (
+          <div className="dl-dialog-failed">
+            <Icon name="warn" size={13} />
+            <span>Failed at {qualityLabel(failed.quality || "best")}: {failed.error || "the download failed"}</span>
+          </div>
+        )}
 
         <div className="dl-dialog-head">
           Quality
@@ -165,7 +169,7 @@ function DownloadDialog({ video, def, onStart, onClose }) {
             </span>
           )}
           {sizes !== "loading" && !sizes?.error && !loaded && (
-            <span className="dl-dialog-status" title="yt-dlp answered but listed no downloadable formats">
+            <span className="dl-dialog-status is-bad" title={sizes.problem || "yt-dlp answered but listed no downloadable formats"}>
               No sizes listed <span className="dl-dialog-timer">{fmtSecs(took)}</span>
             </span>
           )}
@@ -180,6 +184,9 @@ function DownloadDialog({ video, def, onStart, onClose }) {
           ))}
         </div>
         <div className={`dl-dialog-sweep${sizes === "loading" ? " is-on" : ""}`} />
+        {(sizes?.error || sizes?.problem) && (
+          <div className="dl-dialog-problem">{sizes.error || sizes.problem}</div>
+        )}
         <div className={`dl-dialog-options${loaded ? " is-loaded" : ""}`} role="radiogroup">
           {options.map((o, i) => (
             <label key={o.q} className={`dl-option${o.q === chosen ? " is-on" : ""}`}>
@@ -198,7 +205,7 @@ function DownloadDialog({ video, def, onStart, onClose }) {
         <div className="modal-actions">
           <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
           <button type="submit" className="btn-primary" autoFocus>
-            <Icon name="download" size={13} />Download {qualityLabel(chosen)}
+            <Icon name={failed ? "refresh" : "download"} size={13} />{failed ? "Retry" : "Download"} {qualityLabel(chosen)}
           </button>
         </div>
       </form>
