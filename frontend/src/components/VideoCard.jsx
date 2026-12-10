@@ -22,11 +22,11 @@ export default function VideoCard({ video, onDelete, onEdit, onFetchMeta, playli
   const [plAdded,    setPlAdded]    = useState(null);
   const [menuOpen,   setMenuOpen]   = useState(false);
 
-  async function handleAddToPlaylist(plId, newName) {
+  async function handleAddToPlaylist(plId, newName, remove = false) {
     try {
-      const r = await onAddToPlaylist(plId, video.video_id, newName);
+      const r = await onAddToPlaylist(plId, video.video_id, newName, remove);
       const name = newName || playlists.find(p => p.id === plId)?.name || "playlist";
-      setPlAdded(r?.added === false ? `Already in ${name}` : `Added to ${name}`);
+      setPlAdded(r?.removed ? `Removed from ${name}` : r?.added === false ? `Already in ${name}` : `Added to ${name}`);
       setTimeout(() => setPlAdded(null), 2500);
     } catch {}
   }
@@ -88,7 +88,11 @@ export default function VideoCard({ video, onDelete, onEdit, onFetchMeta, playli
     onAddToPlaylist && playlists && {
       label: "Add to playlist", icon: "playlist",
       items: [
-        ...playlists.map(pl => ({ key: pl.id, label: pl.name, checked: pl.video_ids?.includes(video.video_id), onClick: () => handleAddToPlaylist(pl.id) })),
+        // Ticked: it's in there, and picking it again takes it back out.
+        ...playlists.map(pl => {
+          const inIt = !!pl.video_ids?.includes(video.video_id);
+          return { key: pl.id, label: pl.name, checked: inIt, title: inIt ? `Remove from ${pl.name}` : null, onClick: () => handleAddToPlaylist(pl.id, null, inIt) };
+        }),
         { divider: true },
         { key: "new", input: { placeholder: "New playlist…" }, onSubmit: n => handleAddToPlaylist(null, n) },
       ],

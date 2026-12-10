@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Routes, Route, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { getConfig, getVideos, getVideo, getWanted, getIgnored, deleteVideo, removeMark, fetchMetadata, getPlaylists, createPlaylist, deletePlaylist, addToPlaylist, getTags, getProfiles, shutdownApp, getFeedCount } from "./lib/api";
+import { getConfig, getVideos, getVideo, getWanted, getIgnored, deleteVideo, removeMark, fetchMetadata, getPlaylists, createPlaylist, deletePlaylist, addToPlaylist, removeFromPlaylist, getTags, getProfiles, shutdownApp, getFeedCount } from "./lib/api";
 import Icon            from "./components/Icon";
 import CyberBackground from "./components/CyberBackground";
 import ScrollManager   from "./components/ScrollManager";
@@ -267,7 +267,15 @@ export default function App() {
   }
 
   // No id: make the playlist first (named from a card or video menu), then add.
-  async function handleAddToPlaylist(playlistId, videoId, newName) {
+  // remove: a ticked row in that menu takes the video back out, as in
+  // YouTube's Save menu.
+  async function handleAddToPlaylist(playlistId, videoId, newName, remove = false) {
+    if (remove) {
+      const r = await removeFromPlaylist(playlistId, videoId);
+      if (r && r.ok === false) throw new Error(r.error || "remove failed");
+      setPlaylists(await getPlaylists());
+      return { ok: true, removed: true };
+    }
     if (playlistId == null) {
       const c = await createPlaylist(newName);
       if (!c.ok) throw new Error(c.error || "create failed");
