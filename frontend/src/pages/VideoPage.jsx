@@ -4,7 +4,7 @@ import { goBack } from "../lib/nav";
 import {
   thumbUrl, artistThumbUrl, getThumbnails, fetchThumbnail, thumbnailVersionUrl,
   getSegments, createSegment, updateSegment, deleteSegment, addSegmentTag, removeSegmentTag,
-  addVideoTag, removeVideoTag, importChapters, getTagSegments, getVideo,
+  addVideoTag, removeVideoTag, importChapters, getTagSegments, getVideo, getChapters,
 } from "../lib/api";
 import { artistsOf } from "../lib/artists";
 import { isYouTube, sourceLabel } from "../lib/source";
@@ -18,6 +18,9 @@ import Menu from "../components/Menu";
 import TagPicker from "../components/TagPicker";
 import SegmentList from "../components/SegmentList";
 import AudioTracks from "../components/AudioTracks";
+import ChapterList from "../components/ChapterList";
+
+const NO_CHAPTERS = [];   // one empty list, so the player isn't told "new chapters" every render
 
 /* Collapsed to three lines like YouTube's, with its links made clickable. */
 const URL_RE = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'])/g;
@@ -56,7 +59,7 @@ export default function VideoPage({ videos, tags = [], onTagsChanged, onEdit, on
   // Stable callbacks (useCallback in the provider) — safe as effect deps.
   const {
     openInline, onLeavePage, setPoster, close: closePlayer, setDock, seek, playQueue,
-    setSegments: publishSegments,
+    setSegments: publishSegments, setChapters: publishChapters,
   } = player;
   // Length only: the position is read by the segment list itself, so a playing
   // video does not rerender this whole page on every tick.
@@ -128,6 +131,20 @@ export default function VideoPage({ videos, tags = [], onTagsChanged, onEdit, on
   useEffect(() => { setSelectedSeg(null); setSegments([]); setVideoTags([]); loadSegments(); }, [loadSegments]);
   // The player's scrub bar draws the same parts, and it outlives this page.
   useEffect(() => { publishSegments(id, segments); }, [id, segments, publishSegments]);
+
+  // Chapters: the file's own, else a 0:00 list in the description. Asked again
+  // when the description changes (a refresh from YouTube can bring a list).
+  const [chapters, setChapters] = useState({ id: null, source: null, list: [] });
+  useEffect(() => {
+    let alive = true;
+    getChapters(id).then(
+      r => { if (alive) setChapters({ id, source: r.source, list: r.chapters || [] }); },
+      () => { if (alive) setChapters({ id, source: null, list: [] }); },
+    );
+    return () => { alive = false; };
+  }, [id, description]);
+  const chapterList = chapters.id === id ? chapters.list : NO_CHAPTERS;
+  useEffect(() => { publishChapters(id, chapterList); }, [id, chapterList, publishChapters]);
 
   // Deep links from tag pages: /video/:id?t=754 lands on that second, once.
   const jumpTo = params.get("t");
@@ -406,6 +423,13 @@ export default function VideoPage({ videos, tags = [], onTagsChanged, onEdit, on
       </div>
 
       <aside className="vp-side">
+        <ChapterList
+          chapters={chapterList}
+          source={chapters.source}
+          videoRef={player.videoRef}
+          playbackKey={player.activeId}
+          onSeek={secs => seek(secs)}
+        />
         <SegmentList
           segments={segments}
           allTags={tags}

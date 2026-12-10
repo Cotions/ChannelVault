@@ -1150,6 +1150,18 @@ def init_db():
             rated_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    # Chapters for the player, worked out on first view: the file's own, or a
+    # timestamp list in the description. `cache_key` says what they were worked
+    # out from (file, its mtime, ffprobe present, description); any change and
+    # they are worked out again. Apart from segments, which the user edits.
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS video_chapters (
+            video_id  TEXT PRIMARY KEY,
+            cache_key TEXT NOT NULL,
+            source    TEXT,
+            chapters  TEXT NOT NULL
+        )
+    ''')
     conn.execute("CREATE INDEX IF NOT EXISTS idx_feed_items_channel ON feed_items(channel_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_audio_tracks_video ON audio_tracks(video_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_segments_video ON segments(video_id)")
@@ -3931,6 +3943,7 @@ def _purge_entry(conn, video_id):
     conn.execute("DELETE FROM segment_tags WHERE segment_id IN (SELECT id FROM segments WHERE video_id = ?)", (video_id,))
     conn.execute("DELETE FROM segments WHERE video_id = ?", (video_id,))
     conn.execute("DELETE FROM video_tags WHERE video_id = ?", (video_id,))
+    conn.execute("DELETE FROM video_chapters WHERE video_id = ?", (video_id,))
     shutil.rmtree(_thumb_versions_dir(video_id), ignore_errors=True)   # fetched thumbs die with the entry
 
 
@@ -7749,6 +7762,95 @@ def import_chapters(video_id):
         segs = _segments_for(conn, video_id)
         conn.close()
     return jsonify({"ok": True, "added": added, "segments": segs})
+
+
+# ---- chapters ---------------------------------------------------------------
+# Read-only chapters for the player (list, seek bar ticks, current title).
+
+_DESC_CHAPTER_RE = re.compile(r"^\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*[-–:]?\s*(.+)$")
+
+
+def _hms(text):
+    secs = 0
+    for part in text.split(":"):
+        secs = secs * 60 + int(part)
+    return secs
+
+
+def _desc_chapters(description, duration=None):
+    """Chapters from a "0:00 Intro" list in the description, YouTube's rule:
+    starts at 0:00, goes up, at least two. The list runs from its 0:00 line to
+    the first line that goes back in time. [] when there is no such list."""
+    found = []
+    for line in (description or "").splitlines():
+        m = _DESC_CHAPTER_RE.match(line)
+        if not m:
+            continue
+        start, title = _hms(m.group(1)), m.group(2).strip()
+        if not found:
+            if start == 0:
+                found.append((start, title))
+            continue
+        if start <= found[-1][0] or (duration and start >= duration):
+            break
+        found.append((start, title))
+    if len(found) < 2:
+        return []
+    ends = [s for s, _ in found[1:]] + [duration or None]
+    return [{"start": float(s), "end": float(e) if e else None, "title": t or None}
+            for (s, t), e in zip(found, ends)]
+
+
+def _file_chapters(path):
+    """The file's embedded chapters, a chapter muxed in twice (MP4 text track
+    and chpl) kept once. [] without ffprobe or with fewer than two."""
+    if not path or not shutil.which("ffprobe"):
+        return []
+    seen, out = set(), []
+    for c in _read_chapters(path):
+        key = (round(c["start"], 2), c["title"])
+        if key not in seen:
+            seen.add(key)
+            out.append(c)
+    return out if len(out) >= 2 else []
+
+
+@app.get("/chapters/<vid:video_id>")
+def get_chapters(video_id):
+    """Chapters as [{start, end, title}] plus where they came from ('file',
+    'description' or null). Cached until the file or description changes."""
+    conn = get_conn()
+    row = conn.execute("SELECT file_path, description, duration_secs FROM downloaded_videos WHERE video_id = ?",
+                       (video_id,)).fetchone()
+    if not row:
+        conn.close()
+        return jsonify({"ok": False, "error": "not in the library"}), 404
+    path = _under_media_roots(resolve_media_path(row["file_path"])) if row["file_path"] else None
+    try:
+        mtime = os.path.getmtime(path) if path else None
+    except OSError:
+        path = mtime = None
+    desc = row["description"] or ""
+    key = json.dumps([path, mtime, bool(shutil.which("ffprobe")),
+                      hashlib.sha1(desc.encode("utf-8", "replace")).hexdigest()])
+    hit = conn.execute("SELECT cache_key, source, chapters FROM video_chapters WHERE video_id = ?",
+                       (video_id,)).fetchone()
+    conn.close()
+    if hit and hit["cache_key"] == key:
+        return jsonify({"ok": True, "source": hit["source"], "chapters": json.loads(hit["chapters"])})
+
+    chapters, source = _file_chapters(path), "file"
+    if not chapters:
+        chapters, source = _desc_chapters(desc, row["duration_secs"]), "description"
+    if not chapters:
+        source = None
+    with _db_lock:
+        conn = get_conn()
+        conn.execute("INSERT OR REPLACE INTO video_chapters (video_id, cache_key, source, chapters) VALUES (?, ?, ?, ?)",
+                     (video_id, key, source, json.dumps(chapters)))
+        conn.commit()
+        conn.close()
+    return jsonify({"ok": True, "source": source, "chapters": chapters})
 
 
 @app.post("/segments/backfill")

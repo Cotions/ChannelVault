@@ -62,6 +62,7 @@ export default function PlayerProvider({ onCompleted, children }) {
   // video they describe, because a page's fetch and the player's own switch land
   // in whichever order the network decides.
   const [segments,    setSegments]    = useState({ id: null, list: [] });
+  const [chapters,    setChapters]    = useState({ id: null, list: [] });
   const [audioTracks, setAudioTracks] = useState({ id: null, list: [] });
   // One loudness for whichever soundtrack is audible. Past 1 it is carried by
   // the WebAudio graph, which is the only way past the element's ceiling.
@@ -157,6 +158,7 @@ export default function PlayerProvider({ onCompleted, children }) {
   const setLevelling = useCallback((on) => { gestureRef.current = true; setLevellingState(on); }, []);
 
   const publishSegments    = useCallback((id, list) => setSegments({ id, list: list || [] }), []);
+  const publishChapters    = useCallback((id, list) => setChapters({ id, list: list || [] }), []);
   const publishAudioTracks = useCallback((id, list) => setAudioTracks({ id, list: list || [] }), []);
 
   // ---- loudness -----------------------------------------------------------
@@ -647,6 +649,8 @@ export default function PlayerProvider({ onCompleted, children }) {
     setAudioTracks: publishAudioTracks,
     segments: segments.id === activeId ? segments.list : NONE,
     setSegments: publishSegments,
+    chapters: chapters.id === activeId ? chapters.list : NONE,
+    setChapters: publishChapters,
     volume, setVolume, muted, setMuted, levelling, setLevelling,
     rate, setRate, fullscreen, toggleFullscreen, reloadSource,
   }), [
@@ -655,6 +659,7 @@ export default function PlayerProvider({ onCompleted, children }) {
     seek, play, pause, togglePlay,
     queue, playQueue, queueNext, queuePrev, toggleShuffle, toggleLoop, clearQueue,
     audioTrack, selectAudioTrack, audioTracks, publishAudioTracks, segments, publishSegments,
+    chapters, publishChapters,
     volume, setVolume, muted, levelling, setLevelling,
     rate, setRate, fullscreen, toggleFullscreen, reloadSource,
   ]);

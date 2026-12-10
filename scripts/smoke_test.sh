@@ -78,6 +78,9 @@ expect 200 /tags                   -X POST -H "$H" -H 'Content-Type: application
 expect 400 /tags                   -X POST -H "$H" -H 'Content-Type: application/json' -d '{"name":""}'
 expect 404 /videos/aaaaaaaaaaa/segments -X POST -H "$H" -H 'Content-Type: application/json' -d '{"start_secs":0,"end_secs":5}'
 expect 200 /videos/aaaaaaaaaaa/segments -H "$H"
+expect 403 /chapters/aaaaaaaaaaa
+expect 404 /chapters/aaaaaaaaaaa   -H "$H"
+expect 404 /chapters/short         -H "$H"
 
 echo "-- audio tracks: header for the API, URL alone for the stream"
 expect 403 /videos/aaaaaaaaaaa/audio-tracks
