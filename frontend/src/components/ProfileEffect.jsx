@@ -1,35 +1,52 @@
 import { useEffect, useRef, useState } from "react";
-import { effectById } from "./effects";
+import { getEffectById, useEffectPrefs } from "../lib/profileEffects";
+import CustomEffectFrame from "./CustomEffectFrame";
 
-// Decorative overlay on the creator profile panel, after Discord's profile
-// effects. Measures the panel and hands its size to the chosen effect.
+// Decorative overlay on the creator profile panel. Measures the panel and
+// hands its size and safe zone to the chosen built-in or custom effect.
 export default function ProfileEffect({ effect, seed }) {
+  const prefs = useEffectPrefs();
   const ref = useRef(null);
   const [size, setSize] = useState(null);
 
   useEffect(() => {
     const el = ref.current;
-    const ro = new ResizeObserver(() => {
+    if (!el) return;
+    const measure = () => {
       const width = el.clientWidth, height = el.clientHeight;
-      // Span of the avatar + name + handle, so effects can keep pendants off it.
+      if (!width || !height) return;
       const box = el.getBoundingClientRect();
-      const id = el.parentElement.querySelector(".creator-profile-id")?.getBoundingClientRect();
-      const avoid = id && { x1: 0, x2: Math.round(id.right - box.left + 16) };
-      // Snap so small reflows don't reshuffle (and replay) the whole effect.
+      const id = el.parentElement?.querySelector(".creator-profile-id")?.getBoundingClientRect();
+      const avoid = id && {
+        x1: 0,
+        x2: Math.min(width, Math.round(id.right - box.left + 16)),
+        y1: Math.max(0, Math.round(id.top - box.top - 8)),
+        y2: Math.min(height, Math.round(id.bottom - box.top + 12)),
+      };
       setSize(s => (s && Math.abs(s.w - width) < 40 && Math.abs(s.h - height) < 40 && s.avoid?.x2 === avoid?.x2
         ? s : { w: width, h: height, avoid }));
-    });
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    // The name only arrives with the creator data; re-measure when it does.
-    const id = el.parentElement.querySelector(".creator-profile-id");
+    const id = el.parentElement?.querySelector(".creator-profile-id");
     if (id) ro.observe(id);
+    measure();
     return () => ro.disconnect();
   }, []);
 
-  const Effect = effectById(effect)?.Component;
+  const item = typeof effect === "object" ? effect : getEffectById(effect, prefs);
   return (
     <div className="pfx" ref={ref} aria-hidden="true">
-      {Effect && size && <Effect key={effect} seed={seed} w={size.w} h={size.h} avoid={size.avoid} />}
+      {item && size && (
+        <CustomEffectFrame
+          key={`${item.id}:${item.html?.length}:${item.css?.length}:${item.js?.length}`}
+          effect={item}
+          seed={seed}
+          w={size.w}
+          h={size.h}
+          avoid={size.avoid}
+        />
+      )}
     </div>
   );
 }
