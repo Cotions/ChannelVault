@@ -7809,6 +7809,40 @@ def _pfx_path():
     return os.path.join(load_config()["data_directory"], "profile_effects.json")
 
 
+def _pfx_shared_styles_dir():
+    override = os.environ.get("VLT_STYLES_DIR")
+    if override:
+        return os.path.expanduser(override)
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    base = os.path.expanduser(xdg) if xdg else os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "vlt", "styles")
+
+
+def _pfx_shared_styles_path():
+    return os.path.join(_pfx_shared_styles_dir(), "custom_styles.json")
+
+
+def _pfx_atomic_write(path, payload):
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def _pfx_merge_custom(shared, legacy):
+    if not legacy:
+        return shared
+    seen = {item["id"] for item in shared}
+    merged = list(shared)
+    for item in legacy:
+        if item["id"] not in seen:
+            seen.add(item["id"])
+            merged.append(item)
+    return merged[:_PFX_MAX_CUSTOM]
+
+
 def _pfx_clean_custom(raw):
     if not isinstance(raw, list):
         return []
@@ -7840,6 +7874,13 @@ def _pfx_load_unlocked():
         raw = {}
     if not isinstance(raw, dict):
         raw = {}
+    try:
+        with open(_pfx_shared_styles_path(), "r", encoding="utf-8") as f:
+            shared_raw = json.load(f)
+    except (OSError, ValueError):
+        shared_raw = {}
+    if not isinstance(shared_raw, dict):
+        shared_raw = {}
     artists_raw = raw.get("artists")
     artists = (
         {str(k): str(v) for k, v in artists_raw.items() if isinstance(v, str) and v}
@@ -7851,24 +7892,45 @@ def _pfx_load_unlocked():
     background = raw.get("background")
     if not isinstance(background, str) or not background:
         background = "cyber-rain"
+    shared_custom = _pfx_clean_custom(shared_raw.get("custom"))
+    shared_bgs = _pfx_clean_custom(shared_raw.get("custom_backgrounds"))
+    custom = _pfx_merge_custom(shared_custom, _pfx_clean_custom(raw.get("custom")))
+    custom_bgs = _pfx_merge_custom(shared_bgs, _pfx_clean_custom(raw.get("custom_backgrounds")))
+    if len(custom) != len(shared_custom) or len(custom_bgs) != len(shared_bgs):
+        try:
+            _pfx_atomic_write(
+                _pfx_shared_styles_path(),
+                {"custom": custom, "custom_backgrounds": custom_bgs},
+            )
+        except OSError:
+            pass
     return {
         "enabled": raw.get("enabled", True) is not False,
         "fallback": fallback,
         "artists": artists,
-        "custom": _pfx_clean_custom(raw.get("custom")),
+        "custom": custom,
         "background": background,
-        "custom_backgrounds": _pfx_clean_custom(raw.get("custom_backgrounds")),
+        "custom_backgrounds": custom_bgs,
     }
 
 
 def _pfx_save_unlocked(state):
-    path = _pfx_path()
-    folder = os.path.dirname(path)
-    os.makedirs(folder, exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=2, ensure_ascii=False)
-    os.replace(tmp, path)
+    _pfx_atomic_write(
+        _pfx_shared_styles_path(),
+        {
+            "custom": state["custom"],
+            "custom_backgrounds": state["custom_backgrounds"],
+        },
+    )
+    _pfx_atomic_write(
+        _pfx_path(),
+        {
+            "enabled": state["enabled"],
+            "fallback": state["fallback"],
+            "artists": state["artists"],
+            "background": state["background"],
+        },
+    )
 
 
 @app.get("/profile-effects")
