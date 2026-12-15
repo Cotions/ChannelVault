@@ -195,6 +195,7 @@ _PUBLIC_ENDPOINTS = {
     "serve_thumb", "serve_thumb_latest", "serve_artist_thumb",
     "serve_thumbnail_version", "import_thumb", "stream_video", "serve_artist_avatar_src",
     "export_json", "export_csv", "stream_audio_track",
+    "preview_custom_profile_effect", "preview_custom_background", "agent_profile_effects",
 }
 
 
@@ -7792,6 +7793,374 @@ def get_chapters(video_id):
         conn.close()
     return jsonify({"ok": True, "source": source, "chapters": chapters})
 
+
+
+# ---------------------------------------------------------------------------
+# Profile effects (custom banner overlays + live preview)
+# ---------------------------------------------------------------------------
+
+_PFX_LOCK = threading.Lock()
+_PFX_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_PFX_MAX_CODE = 200_000
+_PFX_MAX_CUSTOM = 100
+
+
+def _pfx_path():
+    return os.path.join(load_config()["data_directory"], "profile_effects.json")
+
+
+def _pfx_clean_custom(raw):
+    if not isinstance(raw, list):
+        return []
+    out, seen = [], set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        eid = str(item.get("id") or "").strip()
+        if not eid or eid in seen or not _PFX_ID_RE.match(eid):
+            continue
+        seen.add(eid)
+        out.append({
+            "id": eid,
+            "name": str(item.get("name") or "Untitled effect").strip()[:40] or "Untitled effect",
+            "hint": str(item.get("hint") or "").strip()[:120],
+            "html": str(item.get("html") or "")[:_PFX_MAX_CODE],
+            "css": str(item.get("css") or "")[:_PFX_MAX_CODE],
+            "js": str(item.get("js") or "")[:_PFX_MAX_CODE],
+            "custom": True,
+        })
+    return out[:_PFX_MAX_CUSTOM]
+
+
+def _pfx_load_unlocked():
+    try:
+        with open(_pfx_path(), "r", encoding="utf-8") as f:
+            raw = json.load(f)
+    except (OSError, ValueError):
+        raw = {}
+    if not isinstance(raw, dict):
+        raw = {}
+    artists_raw = raw.get("artists")
+    artists = (
+        {str(k): str(v) for k, v in artists_raw.items() if isinstance(v, str) and v}
+        if isinstance(artists_raw, dict) else {}
+    )
+    fallback = raw.get("fallback")
+    if not isinstance(fallback, str) or not fallback:
+        fallback = "celestial"
+    background = raw.get("background")
+    if not isinstance(background, str) or not background:
+        background = "cyber-rain"
+    return {
+        "enabled": raw.get("enabled", True) is not False,
+        "fallback": fallback,
+        "artists": artists,
+        "custom": _pfx_clean_custom(raw.get("custom")),
+        "background": background,
+        "custom_backgrounds": _pfx_clean_custom(raw.get("custom_backgrounds")),
+    }
+
+
+def _pfx_save_unlocked(state):
+    path = _pfx_path()
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+@app.get("/profile-effects")
+def get_profile_effects():
+    with _PFX_LOCK:
+        return jsonify(_pfx_load_unlocked())
+
+
+@app.get("/profile-effects/agent")
+def agent_profile_effects():
+    base = request.host_url.rstrip("/")
+    with _PFX_LOCK:
+        state = _pfx_load_unlocked()
+    return jsonify({
+        "app": "ChannelVault",
+        "summary": (
+            "Create, tweak, preview, and activate custom artist banner overlays (profile effects) "
+            "and full-screen app backgrounds using plain HTML, CSS, and JS."
+        ),
+        "required_headers": {
+            "X-ChannelVault": "1",
+            "note": "Required on API calls (not needed for this /agent endpoint or /preview/... HTML pages).",
+        },
+        "endpoints": {
+            "get_state": {"method": "GET", "url": f"{base}/profile-effects"},
+            "update_prefs": {
+                "method": "PATCH",
+                "url": f"{base}/profile-effects",
+                "body": {
+                    "enabled": "bool (optional)",
+                    "fallback": "string effect id or 'none' (optional)",
+                    "artist": "string artist name (optional, pairs with 'effect')",
+                    "effect": "string effect id, 'none', or null to reset (optional)",
+                    "background": "string background id or 'none' (optional)",
+                },
+            },
+            "save_profile_effect": {
+                "method": "POST",
+                "url": f"{base}/profile-effects/custom",
+                "body": {"id": "optional (omit to create)", "name": "string", "hint": "string", "html": "string", "css": "string", "js": "string"},
+            },
+            "delete_profile_effect": {"method": "DELETE", "url": f"{base}/profile-effects/custom/<id>"},
+            "preview_profile_effect": {"method": "GET", "url": f"{base}/profile-effects/preview/<id>?w=820&h=172&seed=Artist"},
+            "save_background": {
+                "method": "POST",
+                "url": f"{base}/profile-effects/backgrounds",
+                "body": {"id": "optional (omit to create)", "name": "string", "hint": "string", "html": "string", "css": "string", "js": "string", "activate": "bool (optional)"},
+            },
+            "delete_background": {"method": "DELETE", "url": f"{base}/profile-effects/backgrounds/<id>"},
+            "preview_background": {"method": "GET", "url": f"{base}/profile-effects/backgrounds/preview/<id>?w=960&h=540"},
+        },
+        "runtime": {
+            "sandbox": "Transparent sandboxed iframe (pointer-events: none) over the banner or behind the app.",
+            "css_vars": [
+                "--accent", "--accent-hover", "--accent-rgb", "--glow", "--glow-rgb",
+                "--bg", "--surface", "--border", "--text", "--muted",
+            ],
+            "js_ctx": {
+                "root": "HTMLElement filling the overlay",
+                "w": "number width in px",
+                "h": "number height in px",
+                "avoid": "{ x1, x2, y1, y2 } safe zone over avatar & name (null for full-app backgrounds)",
+                "seed": "string artist name",
+                "rng": "(seed?) => () => 0..1 deterministic PRNG",
+                "starPath": "(size) => string 4-point sparkle SVG path",
+                "reducedMotion": "boolean prefers-reduced-motion",
+                "onCleanup": "(fn) => void register teardown callback",
+            },
+        },
+        "builtins": {
+            "profile_effects": ["celestial", "aurora", "stardust"],
+            "backgrounds": ["cyber-rain", "grid-pulse", "ambient-orbs", "starfield", "none"],
+        },
+        "state": {
+            "enabled": state["enabled"],
+            "default_effect": state["fallback"],
+            "active_background": state["background"],
+            "artists": state["artists"],
+            "custom_effects": [
+                {"id": e["id"], "name": e["name"], "hint": e["hint"], "preview_url": f"{base}/profile-effects/preview/{e['id']}"}
+                for e in state["custom"]
+            ],
+            "custom_backgrounds": [
+                {"id": b["id"], "name": b["name"], "hint": b["hint"], "preview_url": f"{base}/profile-effects/backgrounds/preview/{b['id']}"}
+                for b in state["custom_backgrounds"]
+            ],
+        },
+    })
+
+
+@app.patch("/profile-effects")
+def patch_profile_effects():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"ok": False, "error": "send a JSON object"}), 400
+    with _PFX_LOCK:
+        cur = _pfx_load_unlocked()
+        if "enabled" in body and isinstance(body["enabled"], bool):
+            cur["enabled"] = body["enabled"]
+        if "fallback" in body and isinstance(body["fallback"], str) and body["fallback"].strip():
+            cur["fallback"] = body["fallback"].strip()[:64]
+        if "background" in body and isinstance(body["background"], str) and body["background"].strip():
+            cur["background"] = body["background"].strip()[:64]
+        if "artists" in body and isinstance(body["artists"], dict):
+            cur["artists"] = {str(k): str(v) for k, v in body["artists"].items() if isinstance(v, str) and v.strip()}
+        if "artist" in body:
+            key = str(body["artist"])
+            val = body.get("effect")
+            if val is None or val == "":
+                cur["artists"].pop(key, None)
+            elif isinstance(val, str):
+                cur["artists"][key] = val.strip()[:64]
+        _pfx_save_unlocked(cur)
+        return jsonify({"ok": True, "state": cur})
+
+
+@app.post("/profile-effects/custom")
+def save_custom_profile_effect():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"ok": False, "error": "send a JSON object"}), 400
+    name = str(body.get("name") or "").strip()[:40] or "Untitled effect"
+    hint = str(body.get("hint") or "").strip()[:120]
+    html = str(body.get("html") or "")
+    css = str(body.get("css") or "")
+    js = str(body.get("js") or "")
+    if len(html) > _PFX_MAX_CODE or len(css) > _PFX_MAX_CODE or len(js) > _PFX_MAX_CODE:
+        return jsonify({"ok": False, "error": f"Each code tab must be at most {_PFX_MAX_CODE} characters"}), 400
+    raw_id = body.get("id")
+    if raw_id is not None and str(raw_id).strip():
+        eid = str(raw_id).strip()
+        if not _PFX_ID_RE.match(eid):
+            return jsonify({"ok": False, "error": "Invalid effect id"}), 400
+    else:
+        eid = f"custom-{int(time.time()):x}-{os.urandom(2).hex()}"
+    item = {"id": eid, "name": name, "hint": hint, "html": html, "css": css, "js": js, "custom": True}
+    with _PFX_LOCK:
+        cur = _pfx_load_unlocked()
+        exists = any(e["id"] == eid for e in cur["custom"])
+        if exists:
+            cur["custom"] = [item if e["id"] == eid else e for e in cur["custom"]]
+        else:
+            if len(cur["custom"]) >= _PFX_MAX_CUSTOM:
+                return jsonify({"ok": False, "error": f"At most {_PFX_MAX_CUSTOM} custom effects allowed"}), 400
+            cur["custom"].append(item)
+        _pfx_save_unlocked(cur)
+        return jsonify({"ok": True, "effect": item, "state": cur})
+
+
+@app.delete("/profile-effects/custom/<eid>")
+def delete_custom_profile_effect(eid):
+    with _PFX_LOCK:
+        cur = _pfx_load_unlocked()
+        cur["custom"] = [e for e in cur["custom"] if e["id"] != eid]
+        cur["artists"] = {k: v for k, v in cur["artists"].items() if v != eid}
+        if cur["fallback"] == eid:
+            cur["fallback"] = "celestial"
+        _pfx_save_unlocked(cur)
+        return jsonify({"ok": True, "state": cur})
+
+
+@app.get("/profile-effects/preview/<eid>")
+def preview_custom_profile_effect(eid):
+    with _PFX_LOCK:
+        state = _pfx_load_unlocked()
+    eff = next((e for e in state["custom"] if e["id"] == eid), None)
+    if eff is None:
+        return jsonify({"ok": False, "error": "no such custom profile effect"}), 404
+    w = max(280, min(request.args.get("w", 820, type=int) or 820, 1400))
+    h = max(120, min(request.args.get("h", 172, type=int) or 172, 500))
+    seed = request.args.get("seed", "Sample Artist") or "Sample Artist"
+    avoid = {"x1": 0, "x2": min(w, 340), "y1": 0, "y2": min(h, 130)}
+    init_json = json.dumps({"w": w, "h": h, "avoid": avoid, "seed": seed})
+    safe_css = re.sub(r"</style", r"<\/style", eff.get("css", ""), flags=re.IGNORECASE)
+    safe_js = re.sub(r"</script", r"<\/script", eff.get("js", ""), flags=re.IGNORECASE)
+    html_doc = f"""<!doctype html>
+<html><head><meta charset="utf-8" /><title>{eff.get("name", "Preview")}</title>
+<style>
+  :root {{ --bg:#0c0e14; --surface:#131620; --border:#252b3b; --text:#eef1f7; --muted:#7c859e;
+    --accent:#7c6cf6; --accent-hover:#9082ff; --accent-rgb:124,108,246; --glow:#9f93ff; --glow-rgb:159,147,255; }}
+  * {{ box-sizing:border-box; }}
+  body {{ margin:0; padding:28px; min-height:100vh; background:#080a0f; color:var(--text);
+    font-family:system-ui,-apple-system,sans-serif; display:flex; justify-content:center; }}
+  .banner {{ position:relative; width:{w}px; height:{h}px; border-radius:12px; border:1px solid var(--border);
+    overflow:hidden; background:var(--bg); padding:18px 20px; display:flex; align-items:center; gap:18px; }}
+  .avatar {{ position:relative; z-index:2; width:88px; height:88px; border-radius:50%; flex:none;
+    background:rgba(var(--glow-rgb),0.25); display:grid; place-items:center; font-size:30px; font-weight:700; }}
+  .meta {{ position:relative; z-index:2; text-shadow:0 0 4px var(--bg), 0 0 10px var(--bg); }}
+  #root {{ position:absolute; inset:0; z-index:1; pointer-events:none; overflow:hidden; }}
+</style><style>{safe_css}</style></head>
+<body><div class="banner"><div id="root">{eff.get("html", "")}</div>
+<div class="avatar">{(seed[:1] or "A").upper()}</div>
+<div class="meta"><div style="font-size:20px;font-weight:700">{seed}</div>
+<div style="color:var(--accent-hover);font-size:13.5px">@{(seed.lower().replace(" ", "_"))}</div></div></div>
+<script>(function(){{
+  var INIT={init_json};
+  function rng(s){{var v=1,x=s==null?INIT.seed:String(s);for(var i=0;i<x.length;i++)v=(v*31+x.charCodeAt(i))%2147483647||1;return function(){{return(v=(v*16807)%2147483647)/2147483647;}};}}
+  function starPath(s){{var k=s*0.12;return"M0 "+(-s)+"C"+k+" "+(-k)+" "+k+" "+(-k)+" "+s+" 0C"+k+" "+k+" "+k+" "+k+" 0 "+s+"C"+(-k)+" "+k+" "+(-k)+" "+k+" "+(-s)+" 0C"+(-k)+" "+(-k)+" "+(-k)+" "+(-k)+" 0 "+(-s)+"Z";}}
+  window.ctx={{root:document.getElementById("root"),w:INIT.w,h:INIT.h,avoid:INIT.avoid,seed:INIT.seed,rng:rng,starPath:starPath,reducedMotion:false,onCleanup:function(){{}}}};
+  var ctx=window.ctx;
+  {safe_js}
+}})();</script></body></html>"""
+    return Response(html_doc, mimetype="text/html; charset=utf-8")
+
+
+@app.post("/profile-effects/backgrounds")
+def save_custom_background():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"ok": False, "error": "send a JSON object"}), 400
+    name = str(body.get("name") or "").strip()[:40] or "Untitled background"
+    hint = str(body.get("hint") or "").strip()[:120]
+    html = str(body.get("html") or "")
+    css = str(body.get("css") or "")
+    js = str(body.get("js") or "")
+    if len(html) > _PFX_MAX_CODE or len(css) > _PFX_MAX_CODE or len(js) > _PFX_MAX_CODE:
+        return jsonify({"ok": False, "error": f"Each code tab must be at most {_PFX_MAX_CODE} characters"}), 400
+    raw_id = body.get("id")
+    if raw_id is not None and str(raw_id).strip():
+        bid = str(raw_id).strip()
+        if not _PFX_ID_RE.match(bid):
+            return jsonify({"ok": False, "error": "Invalid background id"}), 400
+    else:
+        bid = f"custom-bg-{int(time.time()):x}-{os.urandom(2).hex()}"
+    item = {"id": bid, "name": name, "hint": hint, "html": html, "css": css, "js": js, "custom": True}
+    with _PFX_LOCK:
+        cur = _pfx_load_unlocked()
+        bgs = cur["custom_backgrounds"]
+        exists = any(b["id"] == bid for b in bgs)
+        if exists:
+            cur["custom_backgrounds"] = [item if b["id"] == bid else b for b in bgs]
+        else:
+            if len(bgs) >= _PFX_MAX_CUSTOM:
+                return jsonify({"ok": False, "error": f"At most {_PFX_MAX_CUSTOM} custom backgrounds allowed"}), 400
+            cur["custom_backgrounds"].append(item)
+        if body.get("activate") is True:
+            cur["background"] = bid
+        _pfx_save_unlocked(cur)
+        return jsonify({"ok": True, "background": item, "state": cur})
+
+
+@app.delete("/profile-effects/backgrounds/<bid>")
+def delete_custom_background(bid):
+    with _PFX_LOCK:
+        cur = _pfx_load_unlocked()
+        cur["custom_backgrounds"] = [b for b in cur["custom_backgrounds"] if b["id"] != bid]
+        if cur["background"] == bid:
+            cur["background"] = "cyber-rain"
+        _pfx_save_unlocked(cur)
+        return jsonify({"ok": True, "state": cur})
+
+
+@app.get("/profile-effects/backgrounds/preview/<bid>")
+def preview_custom_background(bid):
+    with _PFX_LOCK:
+        state = _pfx_load_unlocked()
+    bg = next((b for b in state["custom_backgrounds"] if b["id"] == bid), None)
+    if bg is None:
+        return jsonify({"ok": False, "error": "no such custom background"}), 404
+    w = max(320, min(request.args.get("w", 960, type=int) or 960, 1600))
+    h = max(240, min(request.args.get("h", 540, type=int) or 540, 1000))
+    init_json = json.dumps({"w": w, "h": h, "avoid": None, "seed": "app-bg"})
+    safe_css = re.sub(r"</style", r"<\/style", bg.get("css", ""), flags=re.IGNORECASE)
+    safe_js = re.sub(r"</script", r"<\/script", bg.get("js", ""), flags=re.IGNORECASE)
+    html_doc = f"""<!doctype html>
+<html><head><meta charset="utf-8" /><title>{bg.get("name", "Background Preview")}</title>
+<style>
+  :root {{ --bg:#0c0e14; --surface:#131620; --border:#252b3b; --text:#eef1f7; --muted:#7c859e;
+    --accent:#7c6cf6; --accent-rgb:124,108,246; --glow:#9f93ff; --glow-rgb:159,147,255; }}
+  * {{ box-sizing:border-box; }}
+  body {{ margin:0; padding:24px; min-height:100vh; background:#06080c; color:var(--text);
+    font-family:system-ui,-apple-system,sans-serif; display:flex; justify-content:center; }}
+  .stage {{ position:relative; width:{w}px; height:{h}px; border-radius:12px; border:1px solid var(--border);
+    overflow:hidden; background:var(--bg); display:flex; flex-direction:column; }}
+  #root {{ position:absolute; inset:0; z-index:0; pointer-events:none; overflow:hidden; }}
+  .head {{ position:relative; z-index:2; height:44px; padding:0 16px; background:rgba(19,22,32,0.82);
+    border-bottom:1px solid var(--border); display:flex; align-items:center; font-weight:700; }}
+  .grid {{ position:relative; z-index:2; flex:1; padding:16px; display:grid; grid-template-columns:repeat(3,1fr); gap:12px; align-content:start; }}
+  .card {{ height:100px; border-radius:10px; background:rgba(19,22,32,0.75); border:1px solid var(--border); }}
+</style><style>{safe_css}</style></head>
+<body><div class="stage"><div id="root">{bg.get("html", "")}</div>
+<div class="head">{bg.get("name", "Background Preview")}</div>
+<div class="grid"><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div></div></div>
+<script>(function(){{
+  var INIT={init_json};
+  function rng(s){{var v=1,x=s==null?INIT.seed:String(s);for(var i=0;i<x.length;i++)v=(v*31+x.charCodeAt(i))%2147483647||1;return function(){{return(v=(v*16807)%2147483647)/2147483647;}};}}
+  function starPath(s){{var k=s*0.12;return"M0 "+(-s)+"C"+k+" "+(-k)+" "+k+" "+(-k)+" "+s+" 0C"+k+" "+k+" "+k+" "+k+" 0 "+s+"C"+(-k)+" "+k+" "+(-k)+" "+k+" "+(-s)+" 0C"+(-k)+" "+(-k)+" "+(-k)+" "+(-k)+" 0 "+(-s)+"Z";}}
+  window.ctx={{root:document.getElementById("root"),w:INIT.w,h:INIT.h,avoid:null,seed:INIT.seed,rng:rng,starPath:starPath,reducedMotion:false,onCleanup:function(){{}}}};
+  var ctx=window.ctx;
+  {safe_js}
+}})();</script></body></html>"""
+    return Response(html_doc, mimetype="text/html; charset=utf-8")
 
 
 # ---------------------------------------------------------------------------

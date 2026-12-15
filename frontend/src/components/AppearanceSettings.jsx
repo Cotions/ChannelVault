@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react";
 import Icon from "./Icon";
+import EffectStudio from "./EffectStudio";
 import {
   PRESETS, ROLES, DEFAULT_THEME_ID, applyTheme, getActiveId, getActiveTheme,
   getCustomThemes, palette, saveCustomThemes, setActiveTheme, themeColors,
 } from "../lib/theme";
-import { useEffectPrefs, setEffectsEnabled, setFallbackEffect } from "../lib/profileEffects";
-import { EFFECTS } from "./effects";
+import {
+  useEffectPrefs, getAllEffects, setEffectsEnabled, setFallbackEffect,
+  saveCustomEffect, deleteCustomEffect,
+  setActiveBackground, saveCustomBackground, deleteCustomBackground,
+} from "../lib/profileEffects";
+import {
+  BG_STARTER_TEMPLATES, BUILTIN_BACKGROUNDS, BUILTIN_EFFECTS, STARTER_TEMPLATES,
+} from "../lib/effectBuiltins";
 import { Stars } from "./Rating";
 import { saveRatingSettings } from "../lib/api";
 import { bandsProblem, DEFAULT_RATING, MAX_RATING, starsShort, withBand } from "../lib/rating";
@@ -117,12 +124,143 @@ function ThemeEditor({ initial, onSave, onCancel }) {
   );
 }
 
-function ProfileEffectSettings() {
+function AppBackgroundSettings() {
   const prefs = useEffectPrefs();
-  const picked = Object.keys(prefs.artists).length;
+  const [studio, setStudio] = useState(null);
+  const active = prefs.background || "cyber-rain";
+  const customBgs = prefs.custom_backgrounds || [];
+
+  function openNew() {
+    const blank = BG_STARTER_TEMPLATES[0];
+    setStudio({ name: "", hint: "", html: blank.html, css: blank.css, js: blank.js });
+  }
+
+  function duplicateBg(bg) {
+    setStudio({
+      name: `${bg.name} copy`.slice(0, 40),
+      hint: bg.hint || "",
+      html: bg.html || "",
+      css: bg.css || "",
+      js: bg.js || "",
+    });
+  }
+
+  async function handleSave(draft) {
+    await saveCustomBackground(draft, { activate: true });
+    setStudio(null);
+  }
+
   return (
     <>
-      <div className="card-title" style={{ marginTop: "24px" }}>Profile effects</div>
+      <div className="theme-section-head" style={{ marginTop: "24px" }}>
+        <div className="card-title">App background</div>
+        <button type="button" className="btn-secondary" onClick={openNew}>
+          <Icon name="plus" size={14} />New background
+        </button>
+      </div>
+
+      <div className="pfx-list">
+        {BUILTIN_BACKGROUNDS.map(bg => (
+          <div key={bg.id} className={`pfx-card${active === bg.id ? " active" : ""}`}>
+            <button type="button" className="pfx-card-main" onClick={() => setActiveBackground(bg.id)}>
+              <span className="pfx-card-name"><Icon name="sparkle" size={13} />{bg.name}</span>
+              <span className="pfx-card-hint">{bg.hint}</span>
+            </button>
+            <span className="pfx-card-actions">
+              <button type="button" className="icon-btn-sm" onClick={() => duplicateBg(bg)} title="Duplicate & tweak in Background Studio">
+                <Icon name="copy" size={13} />
+              </button>
+            </span>
+          </div>
+        ))}
+        <div className={`pfx-card${active === "none" ? " active" : ""}`}>
+          <button type="button" className="pfx-card-main" onClick={() => setActiveBackground("none")}>
+            <span className="pfx-card-name">Solid (none)</span>
+            <span className="pfx-card-hint">Clean flat dark background with no animation</span>
+          </button>
+        </div>
+      </div>
+
+      {customBgs.length > 0 && (
+        <>
+          <div className="card-title" style={{ marginTop: "14px" }}>Your backgrounds</div>
+          <div className="pfx-list">
+            {customBgs.map(bg => (
+              <div key={bg.id} className={`pfx-card${active === bg.id ? " active" : ""}`}>
+                <button type="button" className="pfx-card-main" onClick={() => setActiveBackground(bg.id)}>
+                  <span className="pfx-card-name"><Icon name="code" size={13} />{bg.name}</span>
+                  <span className="pfx-card-hint">{bg.hint || "Custom HTML/CSS/JS background"}</span>
+                </button>
+                <span className="pfx-card-actions">
+                  <button type="button" className="icon-btn-sm" onClick={() => setStudio(bg)} title="Edit in Background Studio">
+                    <Icon name="pencil" size={13} />
+                  </button>
+                  <button type="button" className="icon-btn-sm" onClick={() => duplicateBg(bg)} title="Duplicate background">
+                    <Icon name="copy" size={13} />
+                  </button>
+                  <button type="button" className="icon-btn-sm danger" onClick={() => deleteCustomBackground(bg.id)} title="Delete background">
+                    <Icon name="trash" size={13} />
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="field-hint" style={{ marginTop: "10px" }}>
+        Switches the live backdrop behind the whole app immediately. Duplicate any built-in background (including Glyph Rain) to tweak its HTML, CSS, and JS in the Studio.
+      </div>
+
+      {studio && (
+        <EffectStudio
+          mode="background"
+          agentPath="/profile-effects/agent"
+          initial={studio}
+          onSave={handleSave}
+          onCancel={() => setStudio(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function ProfileEffectSettings() {
+  const prefs = useEffectPrefs();
+  const [studio, setStudio] = useState(null);
+  const allEffects = getAllEffects(prefs);
+  const customEffects = prefs.custom || [];
+  const picked = Object.keys(prefs.artists || {}).length;
+
+  function openNew() {
+    const blank = STARTER_TEMPLATES[0];
+    setStudio({ name: "", hint: "", html: blank.html, css: blank.css, js: blank.js });
+  }
+
+  function duplicateEffect(eff) {
+    setStudio({
+      name: `${eff.name} copy`.slice(0, 40),
+      hint: eff.hint || "",
+      html: eff.html || "",
+      css: eff.css || "",
+      js: eff.js || "",
+    });
+  }
+
+  async function handleSave(draft) {
+    const saved = await saveCustomEffect(draft);
+    if (!draft.id && prefs.enabled) setFallbackEffect(saved.id);
+    setStudio(null);
+  }
+
+  return (
+    <>
+      <div className="theme-section-head" style={{ marginTop: "24px" }}>
+        <div className="card-title">Profile effects</div>
+        <button type="button" className="btn-secondary" onClick={openNew}>
+          <Icon name="plus" size={14} />New effect
+        </button>
+      </div>
       <label className="pfx-setting">
         <input type="checkbox" checked={prefs.enabled} onChange={e => setEffectsEnabled(e.target.checked)} />
         Show decorative effects on creator profiles
@@ -130,14 +268,82 @@ function ProfileEffectSettings() {
       <div className="folder-row pfx-setting">
         <span>Default effect</span>
         <select className="sort-select" value={prefs.fallback} disabled={!prefs.enabled} onChange={e => setFallbackEffect(e.target.value)}>
-          {EFFECTS.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+          {allEffects.map(e => <option key={e.id} value={e.id}>{e.name}{e.custom ? " (Custom)" : ""}</option>)}
           <option value="none">None</option>
         </select>
       </div>
-      <div className="field-hint" style={{ marginTop: "10px" }}>
-        Pick a different effect for one artist with the sparkle button on their profile.
-        {picked > 0 && ` ${picked} artist${picked === 1 ? " has" : "s have"} their own pick.`} Saved in this browser.
+
+      <div className="pfx-list">
+        {BUILTIN_EFFECTS.map(eff => (
+          <div key={eff.id} className={`pfx-card${prefs.fallback === eff.id && prefs.enabled ? " active" : ""}`}>
+            <button
+              type="button"
+              className="pfx-card-main"
+              disabled={!prefs.enabled}
+              onClick={() => setFallbackEffect(eff.id)}
+            >
+              <span className="pfx-card-name"><Icon name="sparkle" size={13} />{eff.name}</span>
+              <span className="pfx-card-hint">{eff.hint}</span>
+            </button>
+            <span className="pfx-card-actions">
+              <button
+                type="button"
+                className="icon-btn-sm"
+                onClick={() => duplicateEffect(eff)}
+                title="Duplicate & tweak in Effect Studio"
+              >
+                <Icon name="copy" size={13} />
+              </button>
+            </span>
+          </div>
+        ))}
       </div>
+
+      {customEffects.length > 0 && (
+        <>
+          <div className="card-title" style={{ marginTop: "14px" }}>Your effects</div>
+          <div className="pfx-list">
+            {customEffects.map(eff => (
+              <div key={eff.id} className={`pfx-card${prefs.fallback === eff.id && prefs.enabled ? " active" : ""}`}>
+                <button
+                  type="button"
+                  className="pfx-card-main"
+                  disabled={!prefs.enabled}
+                  onClick={() => setFallbackEffect(eff.id)}
+                >
+                  <span className="pfx-card-name"><Icon name="code" size={13} />{eff.name}</span>
+                  <span className="pfx-card-hint">{eff.hint || "Custom HTML/CSS/JS effect"}</span>
+                </button>
+                <span className="pfx-card-actions">
+                  <button type="button" className="icon-btn-sm" onClick={() => setStudio(eff)} title="Edit in Effect Studio">
+                    <Icon name="pencil" size={13} />
+                  </button>
+                  <button type="button" className="icon-btn-sm" onClick={() => duplicateEffect(eff)} title="Duplicate effect">
+                    <Icon name="copy" size={13} />
+                  </button>
+                  <button type="button" className="icon-btn-sm danger" onClick={() => deleteCustomEffect(eff.id)} title="Delete effect">
+                    <Icon name="trash" size={13} />
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="field-hint" style={{ marginTop: "10px" }}>
+        Pick a different effect for one artist with the sparkle button on their profile, or duplicate any effect to tweak its HTML, CSS, and JS live.
+        {picked > 0 && ` ${picked} artist${picked === 1 ? " has" : "s have"} their own pick.`}
+      </div>
+
+      {studio && (
+        <EffectStudio
+          agentPath="/profile-effects/agent"
+          initial={studio}
+          onSave={handleSave}
+          onCancel={() => setStudio(null)}
+        />
+      )}
     </>
   );
 }
@@ -328,6 +534,7 @@ export default function AppearanceSettings({ rating, onRatingSaved }) {
         </>
       )}
 
+      {!editing && <AppBackgroundSettings />}
       {!editing && <ProfileEffectSettings />}
       {!editing && (
         <RatingSettings saved={rating || DEFAULT_RATING} onSaved={onRatingSaved} />

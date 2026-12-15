@@ -258,3 +258,9 @@ export function pauseDownloads(paused, now = true) { return post("/downloads/pau
 export function getDownloadFormats(id) { return get(`/downloads/formats/${encodeURIComponent(id)}`); }
 export function getDownloadPrefs()   { return get("/download-prefs"); }
 export function setDownloadPref(p)   { return post("/download-prefs", p); }
+export function getProfileEffects()  { return get("/profile-effects"); }
+export function patchProfileEffects(p) { return patch("/profile-effects", p); }
+export function saveCustomProfileEffect(e) { return post("/profile-effects/custom", e); }
+export function deleteCustomProfileEffect(id) { return del(`/profile-effects/custom/${encodeURIComponent(id)}`); }
+export function saveCustomBackgroundApi(b) { return post("/profile-effects/backgrounds", b); }
+export function deleteCustomBackgroundApi(id) { return del(`/profile-effects/backgrounds/${encodeURIComponent(id)}`); }
