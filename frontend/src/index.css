@@ -1652,6 +1652,19 @@ button:disabled { opacity: 0.5; cursor: default; }
   font-family: var(--mono); font-size: 13.5px; font-weight: 700; color: #fff;
 }
 .cv-video { display: block; width: 100%; height: 100%; background: #000; object-fit: contain; }
+/* Double tap to seek on touch: a bubble on the side that was tapped. */
+.cv-stage { touch-action: manipulation; }
+.cv-tap-seek {
+  position: absolute; top: 50%; z-index: 3; pointer-events: none;
+  display: inline-flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 12px 16px; border-radius: 999px;
+  background: rgba(6, 8, 12, 0.62);
+  font-family: var(--mono); font-size: 14px; font-weight: 700; color: #fff;
+  animation: cvTapSeek 0.7s ease-out forwards;
+}
+.cv-tap-seek.is-back { left: 12%; transform: translate(-50%, -50%); }
+.cv-tap-seek.is-fwd  { right: 12%; transform: translate(50%, -50%); }
+@keyframes cvTapSeek { 0% { opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
 .cv-shell-mini .cv-video { height: auto; aspect-ratio: 16 / 9; }
 
 /* What a key just did, over the picture: the bar may have faded out of sight. */
@@ -1742,19 +1755,19 @@ button:disabled { opacity: 0.5; cursor: default; }
 .cv-shell:has(.cv-ctl.is-idle) { cursor: none; }
 .cv-ctl-compact { padding: 18px 8px 5px; }
 
-.cv-scrub { position: relative; height: 16px; cursor: pointer; touch-action: none; }
+.cv-scrub { position: relative; height: 20px; cursor: pointer; touch-action: none; }
 .cv-scrub::before {
   content: "";
   position: absolute; left: 0; right: 0; top: 50%;
   transform: translateY(-50%);
-  height: 4px; border-radius: 999px;
+  height: 5px; border-radius: 999px;
   background: rgba(255, 255, 255, 0.18);
   transition: height 0.12s;
 }
 .cv-scrub-buf, .cv-scrub-fill, .cv-scrub-seg {
   position: absolute; top: 50%;
   transform: translateY(-50%);
-  height: 4px; border-radius: 999px;
+  height: 5px; border-radius: 999px;
   pointer-events: none;
   transition: height 0.12s;
 }
@@ -1764,12 +1777,14 @@ button:disabled { opacity: 0.5; cursor: default; }
    so they never read as progress. */
 .cv-scrub-seg  { top: auto; bottom: 0; transform: none; height: 3px; opacity: 0.95; min-width: 3px; }
 .cv-scrub, .cv-shell, .cv-stage { outline: none; }
-.cv-scrub:hover::before,
-.cv-scrub:hover .cv-scrub-buf,
-.cv-scrub:hover .cv-scrub-fill { height: 6px; }
+/* The bar grows under the pointer and while dragging, as YouTube's does.
+   The parts lane stays put at the bottom edge. */
+.cv-scrub:is(:hover, .is-scrubbing)::before,
+.cv-scrub:is(:hover, .is-scrubbing) .cv-scrub-buf,
+.cv-scrub:is(:hover, .is-scrubbing) .cv-scrub-fill { height: 9px; }
 .cv-scrub-head {
   position: absolute; top: 50%; left: 0;
-  width: 11px; height: 11px; margin-left: -5.5px;
+  width: 15px; height: 15px; margin-left: -7.5px;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 10px rgba(var(--glow-rgb), 0.7);
@@ -1777,9 +1792,9 @@ button:disabled { opacity: 0.5; cursor: default; }
   transition: transform 0.12s;
   pointer-events: none;
 }
-.cv-scrub:hover .cv-scrub-head { transform: translateY(-50%) scale(1); }
+.cv-scrub:is(:hover, .is-scrubbing) .cv-scrub-head { transform: translateY(-50%) scale(1); }
 .cv-scrub-tip {
-  position: absolute; bottom: 20px; left: 0;
+  position: absolute; bottom: 24px; left: 0;
   transform: translateX(-50%);
   padding: 3px 8px;
   background: rgba(8, 10, 15, 0.94);
@@ -3506,13 +3521,13 @@ a.creator-profile-handle:hover { text-decoration: underline; }
 /* Each chapter start is a small cut in the bar, dark so it reads over the fill. */
 .cv-scrub-tick {
   position: absolute; top: 50%;
-  width: 3px; height: 4px; margin-left: -1.5px;
+  width: 3px; height: 5px; margin-left: -1.5px;
   transform: translateY(-50%);
   background: rgba(0, 0, 0, 0.75);
   pointer-events: none;
   transition: height 0.12s;
 }
-.cv-scrub:hover .cv-scrub-tick { height: 6px; }
+.cv-scrub:is(:hover, .is-scrubbing) .cv-scrub-tick { height: 9px; }
 .cv-chapter {
   min-width: 0; max-width: 34%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
