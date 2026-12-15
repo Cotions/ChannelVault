@@ -113,6 +113,12 @@ export default function TagsPage({ tags = [], query, onChanged }) {
         </button>
       </div>
 
+      {tags.length > 0 && totalRules === 0 && (
+        <p className="page-hint">
+          <b>Auto-tag all</b> needs auto-tag words first: add some with a tag's <Icon name="sparkle" size={12} /> button.
+        </p>
+      )}
+
       <form className="folder-row" onSubmit={handleCreate}>
         <input type="text" placeholder="New tag name…" value={name} onChange={e => setName(e.target.value)} />
         <button className="btn-secondary" type="submit" disabled={busy || !name.trim()}>Create</button>
@@ -156,7 +162,7 @@ export default function TagsPage({ tags = [], query, onChanged }) {
                   <button className="btn-ghost tag-play" onClick={() => playTag(t)} disabled={t.video_count === 0} title={`Play every part tagged ${t.name}`}>
                     <Icon name="play" size={12} className="icon-fill" /> Play
                   </button>
-                  <button className={`btn-ghost tag-rules-toggle${t.rules.length ? " has-rules" : ""}`} onClick={() => { setOpenId(open ? null : t.id); setRuleText(""); }} title="Words that tag a part or video automatically when its title has one">
+                  <button className={`btn-ghost tag-rules-toggle${t.rules.length ? " has-rules" : ""}`} onClick={() => { setOpenId(open ? null : t.id); setRuleText(""); }} title="Words that tag a part or video automatically when its title has one" aria-label={`Auto-tag words for ${t.name}${t.rules.length ? `: ${t.rules.length}` : ""}`} aria-expanded={open}>
                     <Icon name="sparkle" size={13} /> <span className="tag-rules-label">Auto-tag words</span>{t.rules.length ? ` · ${t.rules.length}` : ""}
                   </button>
                   <button className="icon-btn" onClick={() => { setEditId(t.id); setEditName(t.name); }} title="Rename"><Icon name="pencil" size={14} /></button>

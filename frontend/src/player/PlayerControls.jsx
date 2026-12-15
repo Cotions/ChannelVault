@@ -220,6 +220,7 @@ export default function PlayerControls({ compact = false }) {
   function onScrubDown(e) {
     if (!duration) return;
     scrubRef.current = true;
+    e.currentTarget.classList.add("is-scrubbing");
     e.currentTarget.setPointerCapture(e.pointerId);
     scrubTo(e);
   }
@@ -239,7 +240,10 @@ export default function PlayerControls({ compact = false }) {
     tip.style.left = `${f * 100}%`;
     tip.style.opacity = 1;
   }
-  function onScrubUp()   { scrubRef.current = false; }
+  function onScrubUp(e) {
+    scrubRef.current = false;
+    e.currentTarget.classList.remove("is-scrubbing");
+  }
   function onScrubLeave() { if (tipRef.current) tipRef.current.style.opacity = 0; }
 
   // ---- keyboard -----------------------------------------------------------

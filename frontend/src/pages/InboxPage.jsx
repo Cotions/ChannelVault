@@ -33,6 +33,9 @@ function watchUrl(it) {
   return it.is_short ? `https://www.youtube.com/shorts/${it.video_id}` : `https://www.youtube.com/watch?v=${it.video_id}`;
 }
 
+// What "of N channels" counts, so it does not read as a mismatch with Artists or Stats.
+const INBOX_COUNT_HINT = "Out of the YouTube channels you have downloaded videos from, minus ones marked deleted, banned or abandoned";
+
 export default function InboxPage({ query, onMarked }) {
   const [data,      setData]      = useState(null);
   const [error,     setError]     = useState(false);
@@ -175,7 +178,7 @@ export default function InboxPage({ query, onMarked }) {
           </button>
         </div>
 
-        <div className="inbox-summary">
+        <div className="inbox-summary" title={INBOX_COUNT_HINT}>
           {linked ? (
             <button type="button" className="inbox-summary-link" onClick={showFollowed} title="Show who you follow">
               <b>{linked}</b> of <b>{data.artists}</b> channels followed
@@ -183,6 +186,7 @@ export default function InboxPage({ query, onMarked }) {
           ) : <span><b>0</b> of <b>{data.artists}</b> channels followed</span>}
           <span>{checking ? "Checking now…" : data.last_checked ? `Checked ${ago(data.last_checked)}` : "Never checked"}</span>
         </div>
+        <p className="touch-hint">{INBOX_COUNT_HINT}.</p>
 
         <div className="inbox-controls">
           <label className="inbox-toggle">

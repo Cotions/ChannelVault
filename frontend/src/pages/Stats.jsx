@@ -6,6 +6,7 @@ import { artistsOf } from "../lib/artists";
 import Menu from "../components/Menu";
 import Icon from "../components/Icon";
 import { isYouTube } from "../lib/source";
+import { AVAIL_GROUPS, inAvailGroup, availListUrl } from "../lib/availability";
 
 function fmtHours(secs) {
   if (!secs) return "—";
@@ -75,24 +76,22 @@ export default function Stats({ videos, wanted = [], ignored = [] }) {
     .reduce((best, v) => (best == null || v.watch_count > best.watch_count ? v : best), null);
 
   // What is left of the channel on YouTube, as of each video's last fetch.
-  // Geo-blocked and age-gated videos are still up for the public, just gated.
-  // Unfetched videos (no availability yet) count toward none of these.
   // Only YouTube entries can be up or down there; Twitch VODs and local files sit out.
   const ytVideos   = scopeVideos.filter(isYouTube);
-  const availCount = (...states) => ytVideos.filter(v => states.includes(v.availability)).length;
-  const publicCount    = availCount("available", "geo", "age");
-  const deletedCount   = availCount("deleted", "unavailable");
+  const availCount = key => ytVideos.filter(v => inAvailGroup(v, key)).length;
+  const publicCount    = availCount("public");
+  const deletedCount   = availCount("deleted");
   const privateCount   = availCount("private");
   const membersCount   = availCount("members");
   const uncheckedCount = ytVideos.filter(v => !v.availability).length;
   const checkedCount = publicCount + deletedCount + privateCount + membersCount;
   const pct = n => (checkedCount ? `${Math.round((n / checkedCount) * 100)}% of checked` : null);
-  const availSegments = [
-    { key: "public",    n: publicCount,    label: "still public", color: "var(--glow)" },
-    { key: "deleted",   n: deletedCount,   label: "deleted",      color: "#ef9a9a" },
-    { key: "private",   n: privateCount,   label: "private",      color: "#ffd591" },
-    { key: "members",   n: membersCount,   label: "members only", color: "#90caf9" },
-  ];
+  const availColors = { public: "var(--glow)", deleted: "#ef9a9a", private: "#ffd591", members: "#90caf9" };
+  const availNums   = { public: publicCount, deleted: deletedCount, private: privateCount, members: membersCount };
+  const availSegments = Object.keys(AVAIL_GROUPS).map(key => ({
+    key, n: availNums[key], label: AVAIL_GROUPS[key].label, color: availColors[key],
+  }));
+
 
   // Grouped by what the numbers are about rather than one flat grid, so a
   // reader finds "how big is the vault" and "what is left on YouTube" at a glance.
@@ -110,7 +109,11 @@ export default function Stats({ videos, wanted = [], ignored = [] }) {
     ]),
   ];
   const youtubeStats = availSegments
-    .map(s => ({ num: fmt(s.n), label: s.label, sub: pct(s.n), color: s.key === "deleted" ? s.color : undefined }));
+    .map(s => ({
+      num: fmt(s.n), label: s.label, sub: pct(s.n), color: s.key === "deleted" ? s.color : undefined,
+      // Each tile opens the library filtered to those videos.
+      to: s.n > 0 ? availListUrl(s.key, artist) : undefined,
+    }));
   const youtubeGroup = {
     key: "youtube", title: "On YouTube", stats: youtubeStats, bar: true,
     aside: uncheckedCount ? `${fmt(uncheckedCount)} not checked yet` : null,
@@ -173,13 +176,17 @@ export default function Stats({ videos, wanted = [], ignored = [] }) {
                   className={`stats-hero${g.wide ? "" : " is-compact"}${!g.wide && g.stats.length === 3 ? " is-three" : ""}`}
                   style={{ gridTemplateColumns: `repeat(${g.wide ? g.stats.length : (g.stats.length === 3 ? 3 : 2)}, 1fr)` }}
                 >
-                  {g.stats.map(s => (
-                    <div key={s.label} className="stats-hero-cell" style={{ animationDelay: `${cellIndex++ * 60}ms` }}>
-                      <span className="stats-hero-num" style={s.color ? { color: s.color } : undefined}>{s.num}</span>
-                      <span className="stats-hero-label">{s.label}</span>
-                      {s.sub && <span className="stats-hero-sub">{s.sub}</span>}
-                    </div>
-                  ))}
+                  {g.stats.map(s => {
+                    const Cell = s.to ? Link : "div";
+                    const linkProps = s.to ? { to: s.to, title: `List the ${s.num} ${s.label} videos` } : {};
+                    return (
+                      <Cell key={s.label} {...linkProps} className={`stats-hero-cell${s.to ? " is-link" : ""}`} style={{ animationDelay: `${cellIndex++ * 60}ms` }}>
+                        <span className="stats-hero-num" style={s.color ? { color: s.color } : undefined}>{s.num}</span>
+                        <span className="stats-hero-label">{s.label}</span>
+                        {s.sub && <span className="stats-hero-sub">{s.sub}</span>}
+                      </Cell>
+                    );
+                  })}
                 </div>
               </section>
             ))}

@@ -633,6 +633,12 @@ button:disabled { opacity: 0.5; cursor: default; }
 .modal-row    { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
 .field-hint   { font-size: 12.5px; color: var(--muted); }
+/* A line under a page head that explains a number or a disabled button. */
+.page-hint, .touch-hint { margin: -4px 0 12px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.page-hint svg { display: inline-block; vertical-align: -1px; }
+/* Desktop says it in a tooltip; touch has no hover, so it shows on the page. */
+.touch-hint { display: none; }
+@media (hover: none) { .touch-hint { display: block; } }
 .required     { color: #ef9a9a; }
 .fetch-row    { display: flex; gap: 8px; }
 .fetch-row input { flex: 1; }
@@ -1652,6 +1658,19 @@ button:disabled { opacity: 0.5; cursor: default; }
   font-family: var(--mono); font-size: 13.5px; font-weight: 700; color: #fff;
 }
 .cv-video { display: block; width: 100%; height: 100%; background: #000; object-fit: contain; }
+/* Double tap to seek on touch: a bubble on the side that was tapped. */
+.cv-stage { touch-action: manipulation; }
+.cv-tap-seek {
+  position: absolute; top: 50%; z-index: 3; pointer-events: none;
+  display: inline-flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 12px 16px; border-radius: 999px;
+  background: rgba(6, 8, 12, 0.62);
+  font-family: var(--mono); font-size: 14px; font-weight: 700; color: #fff;
+  animation: cvTapSeek 0.7s ease-out forwards;
+}
+.cv-tap-seek.is-back { left: 12%; transform: translate(-50%, -50%); }
+.cv-tap-seek.is-fwd  { right: 12%; transform: translate(50%, -50%); }
+@keyframes cvTapSeek { 0% { opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
 .cv-shell-mini .cv-video { height: auto; aspect-ratio: 16 / 9; }
 
 /* What a key just did, over the picture: the bar may have faded out of sight. */
@@ -1742,19 +1761,19 @@ button:disabled { opacity: 0.5; cursor: default; }
 .cv-shell:has(.cv-ctl.is-idle) { cursor: none; }
 .cv-ctl-compact { padding: 18px 8px 5px; }
 
-.cv-scrub { position: relative; height: 16px; cursor: pointer; touch-action: none; }
+.cv-scrub { position: relative; height: 20px; cursor: pointer; touch-action: none; }
 .cv-scrub::before {
   content: "";
   position: absolute; left: 0; right: 0; top: 50%;
   transform: translateY(-50%);
-  height: 4px; border-radius: 999px;
+  height: 5px; border-radius: 999px;
   background: rgba(255, 255, 255, 0.18);
   transition: height 0.12s;
 }
 .cv-scrub-buf, .cv-scrub-fill, .cv-scrub-seg {
   position: absolute; top: 50%;
   transform: translateY(-50%);
-  height: 4px; border-radius: 999px;
+  height: 5px; border-radius: 999px;
   pointer-events: none;
   transition: height 0.12s;
 }
@@ -1764,12 +1783,14 @@ button:disabled { opacity: 0.5; cursor: default; }
    so they never read as progress. */
 .cv-scrub-seg  { top: auto; bottom: 0; transform: none; height: 3px; opacity: 0.95; min-width: 3px; }
 .cv-scrub, .cv-shell, .cv-stage { outline: none; }
-.cv-scrub:hover::before,
-.cv-scrub:hover .cv-scrub-buf,
-.cv-scrub:hover .cv-scrub-fill { height: 6px; }
+/* The bar grows under the pointer and while dragging, as YouTube's does.
+   The parts lane stays put at the bottom edge. */
+.cv-scrub:is(:hover, .is-scrubbing)::before,
+.cv-scrub:is(:hover, .is-scrubbing) .cv-scrub-buf,
+.cv-scrub:is(:hover, .is-scrubbing) .cv-scrub-fill { height: 9px; }
 .cv-scrub-head {
   position: absolute; top: 50%; left: 0;
-  width: 11px; height: 11px; margin-left: -5.5px;
+  width: 15px; height: 15px; margin-left: -7.5px;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 10px rgba(var(--glow-rgb), 0.7);
@@ -1777,9 +1798,9 @@ button:disabled { opacity: 0.5; cursor: default; }
   transition: transform 0.12s;
   pointer-events: none;
 }
-.cv-scrub:hover .cv-scrub-head { transform: translateY(-50%) scale(1); }
+.cv-scrub:is(:hover, .is-scrubbing) .cv-scrub-head { transform: translateY(-50%) scale(1); }
 .cv-scrub-tip {
-  position: absolute; bottom: 20px; left: 0;
+  position: absolute; bottom: 24px; left: 0;
   transform: translateX(-50%);
   padding: 3px 8px;
   background: rgba(8, 10, 15, 0.94);
@@ -2360,6 +2381,19 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
 /* What the menu has switched on, shown beside the count so the grid is never
    a mystery, and removable from there. */
 .page-head-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+/* The availability filter Stats opens the library with; × drops it. */
+.page-head-filter {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12.5px; font-weight: 600; color: var(--text);
+  padding: 3px 4px 3px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface);
+  max-width: 100%; min-width: 0;
+}
+.page-head-filter-x {
+  all: unset; cursor: pointer; display: inline-grid; place-items: center;
+  width: 20px; height: 20px; border-radius: 50%; color: var(--muted);
+}
+.page-head-filter-x:hover, .page-head-filter-x:focus-visible { color: var(--text); background: rgba(255,255,255,0.08); }
 
 .tag-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 .tag-row {
@@ -2746,11 +2780,11 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
     var(--bg);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 18px 20px;
-  margin-bottom: 20px;
+  padding: 14px 18px;
+  margin-bottom: 14px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   animation: statRise 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) both;
   position: relative;
 }
@@ -2776,7 +2810,7 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
 }
 .creator-profile-avatar-btn:hover .creator-profile-avatar-edit,
 .creator-profile-avatar-btn:focus-visible .creator-profile-avatar-edit { opacity: 1; }
-.creator-profile-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.creator-profile-id { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .creator-profile-name {
   font-family: var(--display);
   font-size: 19px;
@@ -2793,51 +2827,31 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
 }
 a.creator-profile-handle:hover { text-decoration: underline; }
 
-.creator-profile-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1px;
-  background: var(--border);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
+.creator-profile-facts {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 0;
+  font-size: 13.5px; color: var(--text-dim);
 }
-.creator-profile-stat {
-  flex: 1 1 110px;
-  background:
-    radial-gradient(120% 90% at 50% 120%, rgba(var(--accent-rgb), 0.12) 0%, transparent 62%),
-    var(--surface);
-  padding: 13px 14px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.creator-profile-stat .cp-num {
-  font-family: var(--mono);
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: -0.5px;
+.cp-fact { white-space: nowrap; }
+/* The dot trails each fact, so a wrapped line never starts with one. */
+.cp-fact:not(:last-child)::after { content: "·"; margin: 0 8px; color: var(--muted); }
+.creator-profile-facts .cp-num {
+  font-family: var(--mono); font-weight: 800; color: var(--text);
   text-shadow: 0 0 16px rgba(var(--glow-rgb), 0.3);
-}
-.creator-profile-stat .cp-num.cp-text {
-  font-size: 15px;
-  font-weight: 700;
-  text-shadow: none;
-}
-.creator-profile-stat .cp-label {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
 }
 
 .creator-profile-desc {
   font-size: 14px;
-  line-height: 1.65;
+  line-height: 1.6;
   color: var(--text-dim);
   white-space: pre-wrap;
-  max-height: 200px;
-  overflow-y: auto;
+  /* Two lines until clicked, like YouTube's "more". */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden;
+  cursor: pointer;
+}
+.creator-profile-desc.is-open {
+  display: block; -webkit-line-clamp: unset; line-clamp: none;
+  max-height: 260px; overflow-y: auto; cursor: auto;
 }
 
 .creator-profile-links { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -3003,7 +3017,7 @@ a.creator-profile-handle:hover { text-decoration: underline; }
    name, handle, stats and links, never across them. */
 .creator-profile > :not(.pfx):not(.pfx-menu) { position: relative; z-index: 2; }
 /* A halo in the panel colour so threads fade out around each letter. */
-.creator-profile:has(.pfx) :is(.creator-profile-name, .creator-profile-handle, .creator-profile-desc) {
+.creator-profile:has(.pfx) :is(.creator-profile-name, .creator-profile-handle, .creator-profile-facts, .creator-profile-desc) {
   text-shadow: 0 0 2px var(--bg), 0 0 5px var(--bg), 0 0 9px var(--bg);
 }
 .pfx svg { position: absolute; inset: 0; overflow: visible; }
@@ -3258,7 +3272,8 @@ a.creator-profile-handle:hover { text-decoration: underline; }
 .inbox-follow-checked { display: inline-flex; align-items: center; gap: 4px; font-family: var(--body); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .inbox-follow-checked.is-bad { color: #f0ad4e; }
 .inbox-unfollow { padding: 2px 8px; font-size: 12.5px; }
-.stats-hero-cell.is-link { cursor: pointer; }
+.stats-hero-cell.is-link { cursor: pointer; color: inherit; text-decoration: none; }
+.stats-hero-cell.is-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .stats-hero-cell.is-link:hover .stats-hero-label { color: var(--accent-text); }
 .inbox-errors { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .inbox-errors a { color: var(--text-dim); }
@@ -3479,6 +3494,10 @@ a.creator-profile-handle:hover { text-decoration: underline; }
   border: none; color: var(--on-accent);
   background: linear-gradient(180deg, var(--accent-hover), var(--accent));
 }
+/* Already following: a quiet outline, so it stops being the loudest thing on the page. */
+.artist-page-header .feed-follow-chip { background: transparent; color: var(--text-dim); border-color: var(--border); }
+.artist-page-header .feed-follow-chip:hover { color: var(--text); border-color: rgba(var(--glow-rgb), 0.45); background: transparent; }
+.artist-page-header .feed-follow-chip .feed-follow-dot { width: 6px; height: 6px; box-shadow: none; }
 .artist-page-header .feed-follow-add:hover { color: var(--on-accent); background: linear-gradient(180deg, var(--accent-bright), var(--accent-hover)); }
 .artist-page-header .dl-prefs > button.artist-link-add { border-style: solid; color: var(--text-dim); }
 .artist-page-header .feed-follow-form { flex-basis: 100%; order: 10; }
@@ -3508,13 +3527,13 @@ a.creator-profile-handle:hover { text-decoration: underline; }
 /* Each chapter start is a small cut in the bar, dark so it reads over the fill. */
 .cv-scrub-tick {
   position: absolute; top: 50%;
-  width: 3px; height: 4px; margin-left: -1.5px;
+  width: 3px; height: 5px; margin-left: -1.5px;
   transform: translateY(-50%);
   background: rgba(0, 0, 0, 0.75);
   pointer-events: none;
   transition: height 0.12s;
 }
-.cv-scrub:hover .cv-scrub-tick { height: 6px; }
+.cv-scrub:is(:hover, .is-scrubbing) .cv-scrub-tick { height: 9px; }
 .cv-chapter {
   min-width: 0; max-width: 34%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

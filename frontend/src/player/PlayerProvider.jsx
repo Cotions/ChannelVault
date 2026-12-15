@@ -13,6 +13,8 @@ const AUDIO_DRIFT = 0.25;
 // Press and hold on the picture to run it fast until let go.
 const HOLD_MS   = 350;
 const HOLD_RATE = 2;
+const DOUBLE_TAP_MS = 280;   // second tap within this is a double tap
+const TAP_SEEK_SECS = 10;
 const RESUME_NOTE_MS = 8000;   // how long "Resumed at…" stays up
 
 // Shared empty list, so "nothing published for this video" is the same value each render.
@@ -374,6 +376,7 @@ export default function PlayerProvider({ onCompleted, children }) {
   // press is swallowed, or letting go would also pause.
   const holdRef = useRef({ timer: null, prev: null, swallow: false });
   function onStageDown(e) {
+    tapRef.current.touch = e.pointerType === "touch";
     if (e.button !== 0) return;
     const el = videoRef.current;
     const h = holdRef.current;
@@ -395,11 +398,54 @@ export default function PlayerProvider({ onCompleted, children }) {
     h.swallow = true;
     setHolding(false);
   }
-  function onStageClick() {
+  function onStageClick(e) {
     if (holdRef.current.swallow) { holdRef.current.swallow = false; return; }
-    togglePlay();
+    if (!tapRef.current.touch) { togglePlay(); return; }
+    onStageTap(e);
+  }
+  function onStageDoubleClick() {
+    // Touch double taps are read tap by tap in onStageTap.
+    if (!tapRef.current.touch) toggleFullscreen();
   }
   useEffect(() => () => clearTimeout(holdRef.current.timer), []);
+
+  // ---- double tap to seek (touch) -----------------------------------------
+  // The phone hides the ±10s buttons, so, as on YouTube, a double tap on the
+  // left or right of the picture seeks 10s back or forward, and each further
+  // quick tap on that side adds 10s more. A double tap in the middle is
+  // fullscreen. A lone tap still plays or pauses, just DOUBLE_TAP_MS later,
+  // once it is clear no second tap is coming.
+  const tapRef = useRef({ touch: false, at: 0, side: null, timer: null, run: 0 });
+  const [tapSeek, setTapSeek] = useState(null);   // { dir, secs, n } for the bubble
+  const tapSeekTimer = useRef(null);
+  function onStageTap(e) {
+    const tap = tapRef.current;
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - box.left) / box.width;
+    const side = x < 0.35 ? -1 : x > 0.65 ? 1 : 0;
+    const now = e.timeStamp;
+    const again = now - tap.at < DOUBLE_TAP_MS && tap.side === side;
+    tap.at = now;
+    tap.side = side;
+    if (!again) {
+      tap.run = 0;
+      clearTimeout(tap.timer);
+      tap.timer = setTimeout(() => { tap.timer = null; togglePlay(); }, DOUBLE_TAP_MS);
+      return;
+    }
+    clearTimeout(tap.timer);
+    tap.timer = null;
+    if (side === 0) { tap.at = 0; toggleFullscreen(); return; }
+    const el = videoRef.current;
+    if (!el) return;
+    tap.run += 1;
+    const end = Number.isFinite(el.duration) ? el.duration : Infinity;
+    seek(Math.min(end, el.currentTime + side * TAP_SEEK_SECS), { play: !el.paused });
+    setTapSeek(t => ({ dir: side, secs: tap.run * TAP_SEEK_SECS, n: (t?.n || 0) + 1 }));
+    clearTimeout(tapSeekTimer.current);
+    tapSeekTimer.current = setTimeout(() => setTapSeek(null), 700);
+  }
+  useEffect(() => () => { clearTimeout(tapRef.current.timer); clearTimeout(tapSeekTimer.current); }, []);
 
   // ---- fullscreen ---------------------------------------------------------
   // The shell goes fullscreen, not the <video>: the controls are ours and sit
@@ -681,7 +727,7 @@ export default function PlayerProvider({ onCompleted, children }) {
           <div
             className="cv-stage"
             onClick={onStageClick}
-            onDoubleClick={toggleFullscreen}
+            onDoubleClick={onStageDoubleClick}
             onPointerDown={onStageDown}
             onPointerUp={endHold}
             onPointerCancel={endHold}
@@ -689,6 +735,12 @@ export default function PlayerProvider({ onCompleted, children }) {
             // A long press on touch would open the context menu over the speed-up.
             onContextMenu={e => { if (holding) e.preventDefault(); }}
           >
+            {tapSeek && (
+              <div key={tapSeek.n} className={`cv-tap-seek ${tapSeek.dir < 0 ? "is-back" : "is-fwd"}`} aria-hidden="true">
+                <Icon name={tapSeek.dir < 0 ? "back10" : "fwd10"} size={22} />
+                {tapSeek.dir < 0 ? "−" : "+"}{tapSeek.secs}s
+              </div>
+            )}
             {holding && (
               <div className="cv-hold-badge">
                 {HOLD_RATE}× <Icon name="skipFwd" size={13} />

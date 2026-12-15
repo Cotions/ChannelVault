@@ -146,6 +146,8 @@ function ArtistCard({ name, stats, line, index, onPickPicture, rating }) {
   );
 }
 
+const ARTISTS_COUNT_HINT = "Every channel in your library, including ones with only wanted or ignored videos";
+
 export default function ArtistsPage({ videos, wanted, ignored, query, rating }) {
   const q = (query || "").trim().toLowerCase();
   const [creators, setCreators] = useState([]);
@@ -247,7 +249,7 @@ export default function ArtistsPage({ videos, wanted, ignored, query, rating }) 
     <div className="card">
       <div className="page-head">
         <h2 className="page-title">Artists</h2>
-        <span className="page-count" title="Every channel in your library, including ones with only wanted or ignored videos">
+        <span className="page-count" title={ARTISTS_COUNT_HINT}>
           {q ? `${artists.length.toLocaleString()} for “${query.trim()}”` : artists.length.toLocaleString()}
         </span>
         <span className="page-head-spacer" />
@@ -278,6 +280,8 @@ export default function ArtistsPage({ videos, wanted, ignored, query, rating }) 
           )}
         </div>
       </div>
+      {/* Touch has no tooltips: say what the count covers. */}
+      <p className="touch-hint">{ARTISTS_COUNT_HINT}. Stats counts only channels with downloaded videos.</p>
       {artists.length === 0 ? (
         <div className="empty">{q ? "No matching artists." : "No data yet."}</div>
       ) : (
