@@ -47,6 +47,8 @@ function ArtistPageBody({ videos, wanted, ignored, query, rating: ratingSettings
   const [sort,   setSort]   = useRememberedState(`artist:${name}:sort`, "upload");
   const [dir,    setDir]    = useRememberedState(`artist:${name}:dir`, "desc");
   const [creator, setCreator] = useState(null);
+  // The description shows two lines until clicked; opening it holds for this artist only.
+  const [descOpenFor, setDescOpenFor] = useState(null);
   const [scanMsg, setScanMsg] = useState(null);   // null = idle
   const dl = useDownloads();
   const dlPref = prefFor(dl.prefs, artist);
@@ -185,6 +187,17 @@ function ArtistPageBody({ videos, wanted, ignored, query, rating: ratingSettings
   }
   const showTabs = counts.wanted > 0 || counts.skipped > 0;
 
+  const descOpen = descOpenFor === artist;
+  const setDescOpen = f => setDescOpenFor(f(descOpen) ? artist : null);
+  // The channel's numbers as one line under the handle.
+  const profileFacts = creator ? [
+    creator.subscriber_count != null && { num: fmt(creator.subscriber_count), label: "subscribers" },
+    creator.video_count != null      && { num: fmt(creator.video_count),      label: "videos on YouTube" },
+    creator.total_views != null      && { num: fmt(creator.total_views),      label: "views" },
+    creator.country                  && { label: creator.country },
+    creator.joined_date              && { label: `Joined ${creator.joined_date}` },
+  ].filter(Boolean) : [];
+
   return (
     <div className="card">
       <div className="artist-page-header">
@@ -303,44 +316,31 @@ function ArtistPageBody({ videos, wanted, ignored, query, rating: ratingSettings
               ) : creator.handle && (
                 <span className="creator-profile-handle">{creator.handle}</span>
               )}
+              {/* One line of facts, YouTube-style, instead of a row of boxes:
+                  the videos start right under the header. */}
+              {profileFacts.length > 0 && (
+                <div className="creator-profile-facts">
+                  {profileFacts.map(f => (
+                    <span key={f.label} className="cp-fact">
+                      {f.num != null && <b className="cp-num">{f.num}</b>} {f.label}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="creator-profile-stats">
-            {creator.subscriber_count != null && (
-              <div className="creator-profile-stat">
-                <span className="cp-num">{fmt(creator.subscriber_count)}</span>
-                <span className="cp-label">Subscribers</span>
-              </div>
-            )}
-            {creator.video_count != null && (
-              <div className="creator-profile-stat">
-                <span className="cp-num">{fmt(creator.video_count)}</span>
-                <span className="cp-label">On YouTube</span>
-              </div>
-            )}
-            {creator.total_views != null && (
-              <div className="creator-profile-stat">
-                <span className="cp-num">{fmt(creator.total_views)}</span>
-                <span className="cp-label">Total views</span>
-              </div>
-            )}
-            {creator.country && (
-              <div className="creator-profile-stat">
-                <span className="cp-num cp-text">{creator.country}</span>
-                <span className="cp-label">Country</span>
-              </div>
-            )}
-            {creator.joined_date && (
-              <div className="creator-profile-stat">
-                <span className="cp-num cp-text">{creator.joined_date}</span>
-                <span className="cp-label">Joined</span>
-              </div>
-            )}
-          </div>
-
           {creator.description && (
-            <p className="creator-profile-desc">{creator.description}</p>
+            <p
+              className={`creator-profile-desc${descOpen ? " is-open" : ""}`}
+              onClick={() => setDescOpen(o => !o)}
+              onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setDescOpen(o => !o); } }}
+              tabIndex={0}
+              aria-expanded={descOpen}
+              title={descOpen ? undefined : "Show the whole description"}
+            >
+              {creator.description}
+            </p>
           )}
 
           {(creator.email || (creator.links && creator.links.length > 0)) && (

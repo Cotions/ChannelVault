@@ -2759,11 +2759,11 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
     var(--bg);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 18px 20px;
-  margin-bottom: 20px;
+  padding: 14px 18px;
+  margin-bottom: 14px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   animation: statRise 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) both;
   position: relative;
 }
@@ -2789,7 +2789,7 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
 }
 .creator-profile-avatar-btn:hover .creator-profile-avatar-edit,
 .creator-profile-avatar-btn:focus-visible .creator-profile-avatar-edit { opacity: 1; }
-.creator-profile-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.creator-profile-id { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .creator-profile-name {
   font-family: var(--display);
   font-size: 19px;
@@ -2806,51 +2806,31 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
 }
 a.creator-profile-handle:hover { text-decoration: underline; }
 
-.creator-profile-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1px;
-  background: var(--border);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
+.creator-profile-facts {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 0;
+  font-size: 13.5px; color: var(--text-dim);
 }
-.creator-profile-stat {
-  flex: 1 1 110px;
-  background:
-    radial-gradient(120% 90% at 50% 120%, rgba(var(--accent-rgb), 0.12) 0%, transparent 62%),
-    var(--surface);
-  padding: 13px 14px 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.creator-profile-stat .cp-num {
-  font-family: var(--mono);
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: -0.5px;
+.cp-fact { white-space: nowrap; }
+/* The dot trails each fact, so a wrapped line never starts with one. */
+.cp-fact:not(:last-child)::after { content: "·"; margin: 0 8px; color: var(--muted); }
+.creator-profile-facts .cp-num {
+  font-family: var(--mono); font-weight: 800; color: var(--text);
   text-shadow: 0 0 16px rgba(var(--glow-rgb), 0.3);
-}
-.creator-profile-stat .cp-num.cp-text {
-  font-size: 15px;
-  font-weight: 700;
-  text-shadow: none;
-}
-.creator-profile-stat .cp-label {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
 }
 
 .creator-profile-desc {
   font-size: 14px;
-  line-height: 1.65;
+  line-height: 1.6;
   color: var(--text-dim);
   white-space: pre-wrap;
-  max-height: 200px;
-  overflow-y: auto;
+  /* Two lines until clicked, like YouTube's "more". */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden;
+  cursor: pointer;
+}
+.creator-profile-desc.is-open {
+  display: block; -webkit-line-clamp: unset; line-clamp: none;
+  max-height: 260px; overflow-y: auto; cursor: auto;
 }
 
 .creator-profile-links { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -3016,7 +2996,7 @@ a.creator-profile-handle:hover { text-decoration: underline; }
    name, handle, stats and links, never across them. */
 .creator-profile > :not(.pfx):not(.pfx-menu) { position: relative; z-index: 2; }
 /* A halo in the panel colour so threads fade out around each letter. */
-.creator-profile:has(.pfx) :is(.creator-profile-name, .creator-profile-handle, .creator-profile-desc) {
+.creator-profile:has(.pfx) :is(.creator-profile-name, .creator-profile-handle, .creator-profile-facts, .creator-profile-desc) {
   text-shadow: 0 0 2px var(--bg), 0 0 5px var(--bg), 0 0 9px var(--bg);
 }
 .pfx svg { position: absolute; inset: 0; overflow: visible; }
@@ -3493,6 +3473,10 @@ a.creator-profile-handle:hover { text-decoration: underline; }
   border: none; color: var(--on-accent);
   background: linear-gradient(180deg, var(--accent-hover), var(--accent));
 }
+/* Already following: a quiet outline, so it stops being the loudest thing on the page. */
+.artist-page-header .feed-follow-chip { background: transparent; color: var(--text-dim); border-color: var(--border); }
+.artist-page-header .feed-follow-chip:hover { color: var(--text); border-color: rgba(var(--glow-rgb), 0.45); background: transparent; }
+.artist-page-header .feed-follow-chip .feed-follow-dot { width: 6px; height: 6px; box-shadow: none; }
 .artist-page-header .feed-follow-add:hover { color: var(--on-accent); background: linear-gradient(180deg, var(--accent-bright), var(--accent-hover)); }
 .artist-page-header .dl-prefs > button.artist-link-add { border-style: solid; color: var(--text-dim); }
 .artist-page-header .feed-follow-form { flex-basis: 100%; order: 10; }
