@@ -2360,6 +2360,19 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
 /* What the menu has switched on, shown beside the count so the grid is never
    a mystery, and removable from there. */
 .page-head-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+/* The availability filter Stats opens the library with; × drops it. */
+.page-head-filter {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12.5px; font-weight: 600; color: var(--text);
+  padding: 3px 4px 3px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface);
+  max-width: 100%; min-width: 0;
+}
+.page-head-filter-x {
+  all: unset; cursor: pointer; display: inline-grid; place-items: center;
+  width: 20px; height: 20px; border-radius: 50%; color: var(--muted);
+}
+.page-head-filter-x:hover, .page-head-filter-x:focus-visible { color: var(--text); background: rgba(255,255,255,0.08); }
 
 .tag-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
 .tag-row {
@@ -3258,7 +3271,8 @@ a.creator-profile-handle:hover { text-decoration: underline; }
 .inbox-follow-checked { display: inline-flex; align-items: center; gap: 4px; font-family: var(--body); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .inbox-follow-checked.is-bad { color: #f0ad4e; }
 .inbox-unfollow { padding: 2px 8px; font-size: 12.5px; }
-.stats-hero-cell.is-link { cursor: pointer; }
+.stats-hero-cell.is-link { cursor: pointer; color: inherit; text-decoration: none; }
+.stats-hero-cell.is-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .stats-hero-cell.is-link:hover .stats-hero-label { color: var(--accent-text); }
 .inbox-errors { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .inbox-errors a { color: var(--text-dim); }
