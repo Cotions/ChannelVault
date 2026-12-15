@@ -346,7 +346,7 @@ export default function App() {
     return (
       <div className="quit-screen">
         <span className="quit-mark"><Icon name="vault" size={26} /></span>
-        <h2>ChannelVault closed</h2>
+        <h2>VidVlt closed</h2>
         <p>The backend has stopped. Close this tab, and start the app again when you need it.</p>
       </div>
     );
@@ -359,7 +359,7 @@ export default function App() {
       <header>
         <div className="brand">
           <span className="brand-mark"><Icon name="vault" size={17} /></span>
-          <h1>ChannelVault</h1>
+          <h1>VidVlt</h1>
         </div>
         <div className="header-center">
         <div className="header-search-wrap">

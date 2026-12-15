@@ -1,5 +1,5 @@
 #!/bin/bash
-# ChannelVault — run a throwaway instance against a COPY of your database.
+# VidVlt — run a throwaway instance against a COPY of your database.
 #
 #   ./testapp.sh            start the test instance (copies the DB on first run)
 #   ./testapp.sh --reset    throw the copy away and take a fresh one from live
@@ -16,10 +16,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/channelvault"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/vidvlt"
 LIVE_CONFIG="$CONFIG_HOME/config.json"
 TEST_CONFIG="$CONFIG_HOME/config.test.json"
-PORT="${CHANNELVAULT_TEST_PORT:-3399}"
+PORT="${VIDVLT_TEST_PORT:-3399}"
 VENV="$ROOT/backend/venv"
 
 say()  { printf '\033[1;32m▸\033[0m %s\n' "$*"; }
@@ -59,7 +59,7 @@ read -r LIVE_DATA LIVE_WATCH < <(
   python3 -c "$PROFILES_PY
 print(active[\"data_directory\"], active.get(\"watch_directory\", \"\"))" "$LIVE_CONFIG"
 )
-TEST_DATA="${CHANNELVAULT_TEST_DATA:-${LIVE_DATA%/}-test}"
+TEST_DATA="${VIDVLT_TEST_DATA:-${LIVE_DATA%/}-test}"
 
 [ "$TEST_DATA" != "$LIVE_DATA" ] || die "Test data dir must differ from the live one ($LIVE_DATA)."
 
@@ -164,11 +164,11 @@ fi
 [ -x "$VENV/bin/python" ] || die "No virtualenv at $VENV. Run ./run.sh once."
 
 if python3 -c "import socket,sys; s=socket.socket(); sys.exit(0 if s.connect_ex(('127.0.0.1',$PORT))==0 else 1)"; then
-  die "Port $PORT is already in use. Set CHANNELVAULT_TEST_PORT to something else."
+  die "Port $PORT is already in use. Set VIDVLT_TEST_PORT to something else."
 fi
 
 # --- launch ----------------------------------------------------------------
-CMD=(env "CHANNELVAULT_CONFIG=$TEST_CONFIG" "CHANNELVAULT_PORT=$PORT" "CHANNELVAULT_NO_BROWSER=1"
+CMD=(env "VIDVLT_CONFIG=$TEST_CONFIG" "VIDVLT_PORT=$PORT" "VIDVLT_NO_BROWSER=1"
      "$VENV/bin/python" "$ROOT/backend/tracker.py")
 
 if [ "$SANDBOX" = yes ]; then

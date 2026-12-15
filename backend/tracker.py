@@ -56,7 +56,7 @@ def _pick_static_dir():
 
 def _pick_config_path():
     """A frozen binary cannot write next to itself, so config lives in ~/.config."""
-    override = os.environ.get("CHANNELVAULT_CONFIG")
+    override = os.environ.get("VIDVLT_CONFIG")
     if override:
         return os.path.abspath(override)
     legacy = os.path.join(BASE_DIR, "config.json")
@@ -64,7 +64,7 @@ def _pick_config_path():
         return legacy
     user_cfg = os.path.join(
         os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"),
-        "channelvault",
+        "vidvlt",
     )
     os.makedirs(user_cfg, exist_ok=True)
     return os.path.join(user_cfg, "config.json")
@@ -72,11 +72,11 @@ def _pick_config_path():
 STATIC_DIR      = _pick_static_dir()
 CONFIG_PATH     = _pick_config_path()
 USERSCRIPT_DIR  = os.path.join(BUNDLE_DIR, "userscript") if FROZEN else os.path.join(REPO_DIR, "userscript")
-PORT            = int(os.environ.get("CHANNELVAULT_PORT", "3360"))
+PORT            = int(os.environ.get("VIDVLT_PORT", "3360"))
 # Release builds rewrite this line with the tag being built.
 __version__     = "0.0.0-dev"
 DEFAULT_WATCH   = os.path.join(os.path.expanduser("~"), "Downloads")
-DEFAULT_DATA    = os.path.join(os.path.expanduser("~"), ".local", "share", "channelvault")
+DEFAULT_DATA    = os.path.join(os.path.expanduser("~"), ".local", "share", "vidvlt")
 # Upload feed poll interval, hours. A feed holds a channel's 15 latest uploads,
 # so a day between polls only misses uploads from a channel posting 15+ a day.
 FEED_INTERVAL_DEFAULT = 6
@@ -180,10 +180,10 @@ def _entry_id(url):
 # ---------------------------------------------------------------------------
 
 _ALLOWED_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
-CSRF_HEADER    = "X-ChannelVault"
+CSRF_HEADER    = "X-VidVlt"
 # The profile a page was loaded in. A tab left open across a profile switch
 # must not edit the new library with ids from the old one.
-PROFILE_HEADER = "X-ChannelVault-Profile"
+PROFILE_HEADER = "X-VidVlt-Profile"
 # Writes that are fine from any tab: switching itself, quitting, and progress
 # (pinned to its session's own library).
 _PROFILE_FREE_ENDPOINTS = {"activate_profile", "shutdown_app", "watch_progress"}
@@ -2309,7 +2309,7 @@ def _oembed_status(video_id):
     embedding turned off (so those two can't be told apart). None on a
     network error."""
     req = urllib.request.Request(_OEMBED_URL.format(video_id),
-                                 headers={"User-Agent": f"ChannelVault/{__version__} (oembed)"})
+                                 headers={"User-Agent": f"VidVlt/{__version__} (oembed)"})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return r.status
@@ -2323,7 +2323,7 @@ def _oembed_author(video_id):
     """The channel name YouTube's public oEmbed endpoint gives for a video, or
     None (gone, private, embedding off, or no network)."""
     req = urllib.request.Request(_OEMBED_URL.format(video_id),
-                                 headers={"User-Agent": f"ChannelVault/{__version__} (oembed)"})
+                                 headers={"User-Agent": f"VidVlt/{__version__} (oembed)"})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return _clean_name(_text(json.loads(r.read(65536)).get("author_name"), 200)) or None
@@ -3429,7 +3429,7 @@ def export_json():
         json.dumps(_export_rows(), indent=2, ensure_ascii=False),
         mimetype="application/json",
     )
-    resp.headers["Content-Disposition"] = 'attachment; filename="channelvault-export.json"'
+    resp.headers["Content-Disposition"] = 'attachment; filename="vidvlt-export.json"'
     return resp
 
 @app.get("/export/csv")
@@ -3441,16 +3441,16 @@ def export_csv():
                      for r in _export_rows())
     # BOM so Excel detects UTF-8
     resp = Response("\ufeff" + buf.getvalue(), mimetype="text/csv")
-    resp.headers["Content-Disposition"] = 'attachment; filename="channelvault-export.csv"'
+    resp.headers["Content-Disposition"] = 'attachment; filename="vidvlt-export.csv"'
     return resp
 
-@app.get("/userscript/channelvault.user.js")
-@app.get("/channelvault.user.js")
+@app.get("/userscript/vidvlt.user.js")
+@app.get("/vidvlt.user.js")
 def serve_userscript():
     userscript_path = USERSCRIPT_DIR
     response = send_from_directory(
         os.path.abspath(userscript_path),
-        "channelvault.user.js",
+        "vidvlt.user.js",
         mimetype="application/javascript"
     )
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
@@ -4797,8 +4797,8 @@ def import_enrich():
 # Library -> file. The dashboard is where titles, credits and dates get fixed
 # and where fetched data lands; this copies it into the file's own tags, so a
 # new database (or another player) reads the same thing. Only ever on request.
-_TAG_VIEWS = "channelvault_views"
-_TAG_LIKES = "channelvault_likes"
+_TAG_VIEWS = "vidvlt_views"
+_TAG_LIKES = "vidvlt_likes"
 _CUSTOM_TAG_EXTS = (".mkv", ".webm")          # containers that keep tags of any name
 
 
@@ -6035,7 +6035,7 @@ def _parse_feed(data):
 
 def _fetch_feed(channel_id):
     req = urllib.request.Request(_FEED_URL.format(channel_id),
-                                 headers={"User-Agent": f"ChannelVault/{__version__} (feed reader)"})
+                                 headers={"User-Agent": f"VidVlt/{__version__} (feed reader)"})
     with urllib.request.urlopen(req, timeout=20) as r:
         data = r.read(_FEED_MAX_BYTES + 1)
     if len(data) > _FEED_MAX_BYTES:
@@ -7883,13 +7883,13 @@ def agent_profile_effects():
     with _PFX_LOCK:
         state = _pfx_load_unlocked()
     return jsonify({
-        "app": "ChannelVault",
+        "app": "VidVlt",
         "summary": (
             "Create, tweak, preview, and activate custom artist banner overlays (profile effects) "
             "and full-screen app backgrounds using plain HTML, CSS, and JS."
         ),
         "required_headers": {
-            "X-ChannelVault": "1",
+            "X-VidVlt": "1",
             "note": "Required on API calls (not needed for this /agent endpoint or /preview/... HTML pages).",
         },
         "endpoints": {
@@ -8245,20 +8245,20 @@ def _serve():
     # video or file send holds none. Idle kept-alive connections close after
     # channel_timeout; a progress stream that goes quiet that long is cut too.
     serve(app, host="127.0.0.1", port=PORT, threads=16, channel_timeout=300,
-          connection_limit=200, ident="ChannelVault")
+          connection_limit=200, ident="VidVlt")
 
 
 if __name__ == "__main__":
     if "--version" in sys.argv:
-        print(f"ChannelVault {__version__}")
+        print(f"VidVlt {__version__}")
         sys.exit(0)
     url = f"http://localhost:{PORT}"
     # Before touching the database: a second launch must leave the running one's alone.
     os.makedirs(os.path.dirname(CONFIG_PATH) or ".", exist_ok=True)
     _instance_lock = _single_instance_lock()
     if _port_busy(PORT) or _instance_lock is None:
-        print(f"[api] Port {PORT} already in use — ChannelVault may already be running."
-              if _instance_lock is not None else "[api] ChannelVault is already running with this config.")
+        print(f"[api] Port {PORT} already in use — VidVlt may already be running."
+              if _instance_lock is not None else "[api] VidVlt is already running with this config.")
         print(f"[api] Opening {url}")
         webbrowser.open(url)
         sys.exit(1)
@@ -8286,9 +8286,9 @@ if __name__ == "__main__":
     threading.Thread(target=_warm_thumb_cache, daemon=True).start()
     threading.Thread(target=_fill_missing_channels, daemon=True).start()
     atexit.register(_dl_stop_live)       # Ctrl+C
-    if "--no-browser" not in sys.argv and os.environ.get("CHANNELVAULT_NO_BROWSER") != "1":
+    if "--no-browser" not in sys.argv and os.environ.get("VIDVLT_NO_BROWSER") != "1":
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    print(f"[api] ChannelVault {__version__}")
+    print(f"[api] VidVlt {__version__}")
     print(f"[api] Dashboard → {url}")
     print(f"[api] UI files    {STATIC_DIR}")
     print(f"[api] Config      {CONFIG_PATH}")

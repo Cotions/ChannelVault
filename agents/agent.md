@@ -1,4 +1,4 @@
-# Agent guide: ChannelVault
+# Agent guide: VidVlt
 
 Orientation for an AI agent working in this repo. Read this before changing code.
 It describes what the project *is now*, not what it was originally specced to be.
@@ -27,7 +27,7 @@ asked; the bundle spec and the release stamping both target that path.
 
 ## Non-negotiables
 
-**Security model.** Every API request must carry the header `X-ChannelVault`,
+**Security model.** Every API request must carry the header `X-VidVlt`,
 GET included. A `before_request` guard denies by default and also checks the
 `Host` header against localhost. No CORS headers are ever sent.
 

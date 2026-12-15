@@ -60,21 +60,21 @@ jobs:
           V: ${{ steps.v.outputs.version }}
         run: |
           set -euo pipefail
-          NAME="channelvault-${V}-linux-x86_64"
+          NAME="vidvlt-${V}-linux-x86_64"
           mkdir -p "release/$NAME"
-          cp dist/channelvault "release/$NAME/channelvault"
+          cp dist/vidvlt "release/$NAME/vidvlt"
           cp README.md "release/$NAME/README.md"
-          cp packaging/channelvault.svg "release/$NAME/channelvault.svg"
-          cp packaging/ChannelVault.desktop "release/$NAME/ChannelVault.desktop.template"
-          cp userscript/channelvault.user.js "release/$NAME/channelvault.user.js"
+          cp packaging/vidvlt.svg "release/$NAME/vidvlt.svg"
+          cp packaging/VidVlt.desktop "release/$NAME/VidVlt.desktop.template"
+          cp userscript/vidvlt.user.js "release/$NAME/vidvlt.user.js"
           tar -czf "release/${NAME}.tar.gz" -C release "$NAME"
-          cp dist/channelvault "release/channelvault-linux-x86_64"
+          cp dist/vidvlt "release/vidvlt-linux-x86_64"
           cd release
-          sha256sum channelvault-linux-x86_64 "${NAME}.tar.gz" > SHA256SUMS.txt
+          sha256sum vidvlt-linux-x86_64 "${NAME}.tar.gz" > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Smoke test the built binary
-        run: ./scripts/smoke_test.sh ./dist/channelvault
+        run: ./scripts/smoke_test.sh ./dist/vidvlt
 
       # Signed statement that these exact bytes came out of this workflow run.
       # Anyone can check it with:  gh attestation verify <file> --repo <owner/repo>
@@ -82,30 +82,30 @@ jobs:
         uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
           subject-path: |
-            release/channelvault-linux-x86_64
-            release/channelvault-*.tar.gz
+            release/vidvlt-linux-x86_64
+            release/vidvlt-*.tar.gz
 
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ steps.v.outputs.version }}
-          name: ChannelVault ${{ steps.v.outputs.version }}
+          name: VidVlt ${{ steps.v.outputs.version }}
           generate_release_notes: true
           draft: false
           body: |
             ## Install (Linux x86_64)
 
             ```bash
-            curl -L -o channelvault \
-              https://github.com/${{ github.repository }}/releases/download/${{ steps.v.outputs.version }}/channelvault-linux-x86_64
-            chmod +x channelvault
-            ./channelvault
+            curl -L -o vidvlt \
+              https://github.com/${{ github.repository }}/releases/download/${{ steps.v.outputs.version }}/vidvlt-linux-x86_64
+            chmod +x vidvlt
+            ./vidvlt
             ```
 
             The dashboard opens at http://localhost:3360. The binary carries its own
             Python runtime, the backend and the dashboard UI. It needs `ffmpeg` on PATH
             (`sudo apt install ffmpeg`) to read webm/mkv files, chapters and frame grabs.
 
-            Config lives at `~/.config/channelvault/config.json`; your database goes
+            Config lives at `~/.config/vidvlt/config.json`; your database goes
             wherever you point `data_directory` in the dashboard.
 
             Install `zenity` if you want the folder-picker buttons to work
@@ -115,9 +115,9 @@ jobs:
             repository's CI (needs the GitHub CLI):
 
             ```bash
-            gh attestation verify channelvault-linux-x86_64 --repo ${{ github.repository }}
+            gh attestation verify vidvlt-linux-x86_64 --repo ${{ github.repository }}
             ```
           files: |
-            release/channelvault-linux-x86_64
-            release/channelvault-*.tar.gz
+            release/vidvlt-linux-x86_64
+            release/vidvlt-*.tar.gz
             release/SHA256SUMS.txt
