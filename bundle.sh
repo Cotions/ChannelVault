@@ -64,6 +64,8 @@ if [ "${1:-}" = "--install" ]; then
       -e "s|__ICON__|vidvlt|" \
       "$ROOT/packaging/VidVlt.desktop" > "$APP_DIR/VidVlt.desktop"
   chmod 644 "$APP_DIR/VidVlt.desktop"
+  # Remove old pre-rename ChannelVault launcher & binary if present.
+  rm -f "$BIN_DIR/channelvault" "$ICON_DIR/channelvault.svg" "$APP_DIR/ChannelVault.desktop"
   command -v update-desktop-database &>/dev/null && update-desktop-database "$APP_DIR" || true
   # Seed the user config from this checkout on first install so the installed
   # binary keeps pointing at the same watch folder and data directory.
