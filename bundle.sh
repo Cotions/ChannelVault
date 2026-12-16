@@ -67,7 +67,7 @@ if [ "${1:-}" = "--install" ]; then
   command -v update-desktop-database &>/dev/null && update-desktop-database "$APP_DIR" || true
   # Seed the user config from this checkout on first install so the installed
   # binary keeps pointing at the same watch folder and data directory.
-  USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/vidvlt/config.json"
+  USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/vlt/vidvlt/config.json"
   if [ -f "$ROOT/backend/config.json" ] && [ ! -f "$USER_CFG" ]; then
     mkdir -p "$(dirname "$USER_CFG")"
     cp "$ROOT/backend/config.json" "$USER_CFG"

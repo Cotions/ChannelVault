@@ -55,19 +55,32 @@ def _pick_static_dir():
     return os.path.join(BASE_DIR, "static")
 
 def _pick_config_path():
-    """A frozen binary cannot write next to itself, so config lives in ~/.config."""
+    """A frozen binary cannot write next to itself, so config lives in ~/.config/vlt/vidvlt."""
     override = os.environ.get("VIDVLT_CONFIG")
     if override:
         return os.path.abspath(override)
     legacy = os.path.join(BASE_DIR, "config.json")
     if not FROZEN or os.path.exists(legacy):
         return legacy
-    user_cfg = os.path.join(
-        os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"),
-        "vidvlt",
-    )
+    cfg_base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    user_cfg = os.path.join(cfg_base, "vlt", "vidvlt")
+    new_path = os.path.join(user_cfg, "config.json")
+    if not os.path.exists(new_path):
+        for old_name in ("vidvlt", "channelvault"):
+            old_dir = os.path.join(cfg_base, old_name)
+            old_path = os.path.join(old_dir, "config.json")
+            if os.path.exists(old_path):
+                try:
+                    os.makedirs(os.path.dirname(user_cfg), exist_ok=True)
+                    if not os.path.exists(user_cfg):
+                        os.replace(old_dir, user_cfg)
+                    else:
+                        os.replace(old_path, new_path)
+                    return new_path
+                except OSError:
+                    return old_path
     os.makedirs(user_cfg, exist_ok=True)
-    return os.path.join(user_cfg, "config.json")
+    return new_path
 
 STATIC_DIR      = _pick_static_dir()
 CONFIG_PATH     = _pick_config_path()
@@ -76,7 +89,11 @@ PORT            = int(os.environ.get("VIDVLT_PORT", "3360"))
 # Release builds rewrite this line with the tag being built.
 __version__     = "0.0.0-dev"
 DEFAULT_WATCH   = os.path.join(os.path.expanduser("~"), "Downloads")
-DEFAULT_DATA    = os.path.join(os.path.expanduser("~"), ".local", "share", "vidvlt")
+DEFAULT_DATA    = os.path.join(
+    os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share"),
+    "vlt",
+    "vidvlt",
+)
 # Upload feed poll interval, hours. A feed holds a channel's 15 latest uploads,
 # so a day between polls only misses uploads from a channel posting 15+ a day.
 FEED_INTERVAL_DEFAULT = 6

@@ -16,7 +16,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/vidvlt"
+_CFG_BASE="${XDG_CONFIG_HOME:-$HOME/.config}"
+CONFIG_HOME="$_CFG_BASE/vlt/vidvlt"
+if [ ! -f "$CONFIG_HOME/config.json" ] && [ -f "$_CFG_BASE/vidvlt/config.json" ]; then
+  CONFIG_HOME="$_CFG_BASE/vidvlt"
+fi
 LIVE_CONFIG="$CONFIG_HOME/config.json"
 TEST_CONFIG="$CONFIG_HOME/config.test.json"
 PORT="${VIDVLT_TEST_PORT:-3399}"
