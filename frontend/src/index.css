@@ -3020,6 +3020,16 @@ a.creator-profile-handle:hover { text-decoration: underline; }
 .creator-profile:has(.pfx) :is(.creator-profile-name, .creator-profile-handle, .creator-profile-facts, .creator-profile-desc) {
   text-shadow: 0 0 2px var(--bg), 0 0 5px var(--bg), 0 0 9px var(--bg);
 }
+.creator-profile:has(.pfx) .creator-profile-top {
+  background: rgba(12, 14, 20, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 10px 16px 10px 10px;
+  width: fit-content;
+  max-width: calc(100% - 34px);
+}
 .pfx svg { position: absolute; inset: 0; overflow: visible; }
 .pfx svg * { transform-box: view-box; }
 .pfx-haze {

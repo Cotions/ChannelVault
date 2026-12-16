@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         ChannelVault
-// @namespace    https://github.com/Cotions/channelvault
+// @name         VidVlt
+// @namespace    https://github.com/Cotions/vidvlt
 // @version      1.15.0
-// @description  Shows a badge on YouTube videos you've downloaded locally via ChannelVault
+// @description  Shows a badge on YouTube videos you've downloaded locally via VidVlt
 // @author       Cotions
 // @match        https://www.youtube.com/*
 // @connect      localhost
@@ -10,15 +10,15 @@
 // @grant        GM_addStyle
 // @grant        unsafeWindow
 // @run-at       document-idle
-// @updateURL    http://localhost:3360/userscript/channelvault.user.js
-// @downloadURL  http://localhost:3360/userscript/channelvault.user.js
+// @updateURL    http://localhost:3360/userscript/vidvlt.user.js
+// @downloadURL  http://localhost:3360/userscript/vidvlt.user.js
 // ==/UserScript==
 
 const API_BASE           = "http://localhost:3360";
 // Backend denies every API call without this header. Ordinary web pages cannot
 // attach a custom header cross-origin; this privileged script can.
-const CV_HEADERS         = { "X-ChannelVault": "1" };
-const BADGE_ID           = "channelvault-badge";
+const CV_HEADERS         = { "X-VidVlt": "1" };
+const BADGE_ID           = "vidvlt-badge";
 const CARD_BADGE_CLASS   = "cv-card-badge";
 const COLOR_DOWNLOADED   = "#2e7d32";
 const COLOR_WANTED       = "#1565c0";
@@ -461,7 +461,7 @@ function markAction(endpoint, ctx) {
       await gmPost(`${API_BASE}${endpoint}`, ctx);
       await refreshMarks();
     } catch (err) {
-      cvToast(`ChannelVault: ${err.message || "could not save the mark"}`, true);
+      cvToast(`VidVlt: ${err.message || "could not save the mark"}`, true);
     }
   };
 }
@@ -606,7 +606,7 @@ function injectCVMenuItems(container) {
   }
 }
 
-// Queue the video in ChannelVault's download queue (yt-dlp on the user's own
+// Queue the video in VidVlt's download queue (yt-dlp on the user's own
 // machine). The app shows the progress; here the badge turns Wanted→In Vault
 // on the next refresh once it lands.
 const DOWNLOAD_PATH = "M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z";
@@ -629,9 +629,9 @@ function downloadAction(videoId, title, channel) {
     closeMenu();
     try {
       await gmPost(`${API_BASE}/downloads`, { video_id: videoId, title, channel_name: channel });
-      cvToast("ChannelVault: download queued");
+      cvToast("VidVlt: download queued");
     } catch (err) {
-      cvToast(`ChannelVault: ${err.message || "could not queue the download"}`, true);
+      cvToast(`VidVlt: ${err.message || "could not queue the download"}`, true);
     }
   };
 }
@@ -1288,7 +1288,7 @@ function updateScanButton() {
   }
   if (btn) return;
   const b = el("button", null, { id: SCAN_BTN_ID, type: "button",
-    title: "Scroll this whole tab and send every video's view count to ChannelVault" });
+    title: "Scroll this whole tab and send every video's view count to VidVlt" });
   b.textContent = "Sync channel to Vault";
   b.addEventListener("click", () => runScan(b));
   document.body.appendChild(b);

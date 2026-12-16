@@ -54,7 +54,7 @@ def main():
     args = ap.parse_args()
 
     if args.apply and tracker._port_busy(tracker.PORT):
-        sys.exit(f"ChannelVault is running on port {tracker.PORT}. Close it first.")
+        sys.exit(f"VidVlt is running on port {tracker.PORT}. Close it first.")
 
     cfg     = tracker.load_config()
     db_path = tracker.get_db_path()

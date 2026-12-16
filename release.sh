@@ -23,9 +23,9 @@ say "Tagging $VERSION on $BRANCH ($(git rev-parse --short HEAD))"
 read -rp "Push the tag and publish a release? [y/N] " confirm
 [[ "$confirm" =~ ^[Yy]$ ]] || die "Aborted."
 
-git tag -a "$VERSION" -m "ChannelVault $VERSION"
+git tag -a "$VERSION" -m "VidVlt $VERSION"
 git push origin "$BRANCH"
 git push origin "$VERSION"
 
 say "Pushed. Watch the build:"
-say "  https://github.com/Cotions/ChannelVault/actions"
+say "  https://github.com/Cotions/VidVlt/actions"

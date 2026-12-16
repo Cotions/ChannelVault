@@ -153,7 +153,7 @@ export default function WatchFolder({ initialDir, initialDataDir, initialRoots, 
           type="text"
           value={dataDir}
           onChange={e => setDataDir(e.target.value)}
-          placeholder="~/.local/share/channelvault"
+          placeholder="~/.local/share/vidvlt"
         />
         <button className="btn-secondary" onClick={handleBrowseData}>Browse…</button>
         {dataDirty && <button className="btn-secondary" onClick={handleSaveData}>Save</button>}

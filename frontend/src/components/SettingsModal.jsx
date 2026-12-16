@@ -38,7 +38,7 @@ export default function SettingsModal({ onClose, initialDir, initialDataDir, ini
             ))}
             {onQuit && (quitAsk ? (
               <div className="settings-quit-ask">
-                <span>Stop ChannelVault?</span>
+                <span>Stop VidVlt?</span>
                 <button className="btn-secondary" onClick={() => setQuitAsk(false)}>Cancel</button>
                 <button className="btn-danger" autoFocus onClick={onQuit}>Quit</button>
               </div>

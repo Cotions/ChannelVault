@@ -55,28 +55,45 @@ def _pick_static_dir():
     return os.path.join(BASE_DIR, "static")
 
 def _pick_config_path():
-    """A frozen binary cannot write next to itself, so config lives in ~/.config."""
-    override = os.environ.get("CHANNELVAULT_CONFIG")
+    """A frozen binary cannot write next to itself, so config lives in ~/.config/vlt/vidvlt."""
+    override = os.environ.get("VIDVLT_CONFIG")
     if override:
         return os.path.abspath(override)
     legacy = os.path.join(BASE_DIR, "config.json")
     if not FROZEN or os.path.exists(legacy):
         return legacy
-    user_cfg = os.path.join(
-        os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"),
-        "channelvault",
-    )
+    cfg_base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    user_cfg = os.path.join(cfg_base, "vlt", "vidvlt")
+    new_path = os.path.join(user_cfg, "config.json")
+    if not os.path.exists(new_path):
+        for old_name in ("vidvlt", "channelvault"):
+            old_dir = os.path.join(cfg_base, old_name)
+            old_path = os.path.join(old_dir, "config.json")
+            if os.path.exists(old_path):
+                try:
+                    os.makedirs(os.path.dirname(user_cfg), exist_ok=True)
+                    if not os.path.exists(user_cfg):
+                        os.replace(old_dir, user_cfg)
+                    else:
+                        os.replace(old_path, new_path)
+                    return new_path
+                except OSError:
+                    return old_path
     os.makedirs(user_cfg, exist_ok=True)
-    return os.path.join(user_cfg, "config.json")
+    return new_path
 
 STATIC_DIR      = _pick_static_dir()
 CONFIG_PATH     = _pick_config_path()
 USERSCRIPT_DIR  = os.path.join(BUNDLE_DIR, "userscript") if FROZEN else os.path.join(REPO_DIR, "userscript")
-PORT            = int(os.environ.get("CHANNELVAULT_PORT", "3360"))
+PORT            = int(os.environ.get("VIDVLT_PORT", "3360"))
 # Release builds rewrite this line with the tag being built.
 __version__     = "0.0.0-dev"
 DEFAULT_WATCH   = os.path.join(os.path.expanduser("~"), "Downloads")
-DEFAULT_DATA    = os.path.join(os.path.expanduser("~"), ".local", "share", "channelvault")
+DEFAULT_DATA    = os.path.join(
+    os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share"),
+    "vlt",
+    "vidvlt",
+)
 # Upload feed poll interval, hours. A feed holds a channel's 15 latest uploads,
 # so a day between polls only misses uploads from a channel posting 15+ a day.
 FEED_INTERVAL_DEFAULT = 6
@@ -180,10 +197,14 @@ def _entry_id(url):
 # ---------------------------------------------------------------------------
 
 _ALLOWED_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
-CSRF_HEADER    = "X-ChannelVault"
+CSRF_HEADER    = "X-VidVlt"
 # The profile a page was loaded in. A tab left open across a profile switch
 # must not edit the new library with ids from the old one.
-PROFILE_HEADER = "X-ChannelVault-Profile"
+PROFILE_HEADER = "X-VidVlt-Profile"
+# The header names from before the rename (ChannelVault): a userscript installed
+# then keeps sending them until it updates itself to vidvlt.user.js.
+LEGACY_CSRF_HEADER    = "X-ChannelVault"
+LEGACY_PROFILE_HEADER = "X-ChannelVault-Profile"
 # Writes that are fine from any tab: switching itself, quitting, and progress
 # (pinned to its session's own library).
 _PROFILE_FREE_ENDPOINTS = {"activate_profile", "shutdown_app", "watch_progress"}
@@ -278,14 +299,14 @@ def _origin_guard():
         return None                            # nothing to protect; let Flask 404/405
     if _is_public_endpoint():
         return None
-    if not request.headers.get(CSRF_HEADER):
+    if not (request.headers.get(CSRF_HEADER) or request.headers.get(LEGACY_CSRF_HEADER)):
         return jsonify({"ok": False, "error": f"missing {CSRF_HEADER} header"}), 403
     # Every route reads its body as an object; an array or bare value would
     # crash the first body.get() with a 500.
     body = request.get_json(silent=True)
     if body is not None and not isinstance(body, dict):
         return jsonify({"ok": False, "error": "body must be a JSON object"}), 400
-    page_profile = request.headers.get(PROFILE_HEADER)
+    page_profile = request.headers.get(PROFILE_HEADER) or request.headers.get(LEGACY_PROFILE_HEADER)
     if (page_profile and request.method not in ("GET", "HEAD")
             and request.endpoint not in _PROFILE_FREE_ENDPOINTS
             and page_profile != load_config()["active_profile"]):
@@ -2309,7 +2330,7 @@ def _oembed_status(video_id):
     embedding turned off (so those two can't be told apart). None on a
     network error."""
     req = urllib.request.Request(_OEMBED_URL.format(video_id),
-                                 headers={"User-Agent": f"ChannelVault/{__version__} (oembed)"})
+                                 headers={"User-Agent": f"VidVlt/{__version__} (oembed)"})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return r.status
@@ -2323,7 +2344,7 @@ def _oembed_author(video_id):
     """The channel name YouTube's public oEmbed endpoint gives for a video, or
     None (gone, private, embedding off, or no network)."""
     req = urllib.request.Request(_OEMBED_URL.format(video_id),
-                                 headers={"User-Agent": f"ChannelVault/{__version__} (oembed)"})
+                                 headers={"User-Agent": f"VidVlt/{__version__} (oembed)"})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return _clean_name(_text(json.loads(r.read(65536)).get("author_name"), 200)) or None
@@ -3429,7 +3450,7 @@ def export_json():
         json.dumps(_export_rows(), indent=2, ensure_ascii=False),
         mimetype="application/json",
     )
-    resp.headers["Content-Disposition"] = 'attachment; filename="channelvault-export.json"'
+    resp.headers["Content-Disposition"] = 'attachment; filename="vidvlt-export.json"'
     return resp
 
 @app.get("/export/csv")
@@ -3441,16 +3462,18 @@ def export_csv():
                      for r in _export_rows())
     # BOM so Excel detects UTF-8
     resp = Response("\ufeff" + buf.getvalue(), mimetype="text/csv")
-    resp.headers["Content-Disposition"] = 'attachment; filename="channelvault-export.csv"'
+    resp.headers["Content-Disposition"] = 'attachment; filename="vidvlt-export.csv"'
     return resp
 
+@app.get("/userscript/vidvlt.user.js")
+@app.get("/vidvlt.user.js")
+# Where copies installed before the rename (ChannelVault) check for updates.
 @app.get("/userscript/channelvault.user.js")
-@app.get("/channelvault.user.js")
 def serve_userscript():
     userscript_path = USERSCRIPT_DIR
     response = send_from_directory(
         os.path.abspath(userscript_path),
-        "channelvault.user.js",
+        "vidvlt.user.js",
         mimetype="application/javascript"
     )
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
@@ -4797,8 +4820,8 @@ def import_enrich():
 # Library -> file. The dashboard is where titles, credits and dates get fixed
 # and where fetched data lands; this copies it into the file's own tags, so a
 # new database (or another player) reads the same thing. Only ever on request.
-_TAG_VIEWS = "channelvault_views"
-_TAG_LIKES = "channelvault_likes"
+_TAG_VIEWS = "vidvlt_views"
+_TAG_LIKES = "vidvlt_likes"
 _CUSTOM_TAG_EXTS = (".mkv", ".webm")          # containers that keep tags of any name
 
 
@@ -6035,7 +6058,7 @@ def _parse_feed(data):
 
 def _fetch_feed(channel_id):
     req = urllib.request.Request(_FEED_URL.format(channel_id),
-                                 headers={"User-Agent": f"ChannelVault/{__version__} (feed reader)"})
+                                 headers={"User-Agent": f"VidVlt/{__version__} (feed reader)"})
     with urllib.request.urlopen(req, timeout=20) as r:
         data = r.read(_FEED_MAX_BYTES + 1)
     if len(data) > _FEED_MAX_BYTES:
@@ -7809,6 +7832,40 @@ def _pfx_path():
     return os.path.join(load_config()["data_directory"], "profile_effects.json")
 
 
+def _pfx_shared_styles_dir():
+    override = os.environ.get("VLT_STYLES_DIR")
+    if override:
+        return os.path.expanduser(override)
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    base = os.path.expanduser(xdg) if xdg else os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "vlt", "styles")
+
+
+def _pfx_shared_styles_path():
+    return os.path.join(_pfx_shared_styles_dir(), "custom_styles.json")
+
+
+def _pfx_atomic_write(path, payload):
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def _pfx_merge_custom(shared, legacy):
+    if not legacy:
+        return shared
+    seen = {item["id"] for item in shared}
+    merged = list(shared)
+    for item in legacy:
+        if item["id"] not in seen:
+            seen.add(item["id"])
+            merged.append(item)
+    return merged[:_PFX_MAX_CUSTOM]
+
+
 def _pfx_clean_custom(raw):
     if not isinstance(raw, list):
         return []
@@ -7840,6 +7897,13 @@ def _pfx_load_unlocked():
         raw = {}
     if not isinstance(raw, dict):
         raw = {}
+    try:
+        with open(_pfx_shared_styles_path(), "r", encoding="utf-8") as f:
+            shared_raw = json.load(f)
+    except (OSError, ValueError):
+        shared_raw = {}
+    if not isinstance(shared_raw, dict):
+        shared_raw = {}
     artists_raw = raw.get("artists")
     artists = (
         {str(k): str(v) for k, v in artists_raw.items() if isinstance(v, str) and v}
@@ -7851,24 +7915,45 @@ def _pfx_load_unlocked():
     background = raw.get("background")
     if not isinstance(background, str) or not background:
         background = "cyber-rain"
+    shared_custom = _pfx_clean_custom(shared_raw.get("custom"))
+    shared_bgs = _pfx_clean_custom(shared_raw.get("custom_backgrounds"))
+    custom = _pfx_merge_custom(shared_custom, _pfx_clean_custom(raw.get("custom")))
+    custom_bgs = _pfx_merge_custom(shared_bgs, _pfx_clean_custom(raw.get("custom_backgrounds")))
+    if len(custom) != len(shared_custom) or len(custom_bgs) != len(shared_bgs):
+        try:
+            _pfx_atomic_write(
+                _pfx_shared_styles_path(),
+                {"custom": custom, "custom_backgrounds": custom_bgs},
+            )
+        except OSError:
+            pass
     return {
         "enabled": raw.get("enabled", True) is not False,
         "fallback": fallback,
         "artists": artists,
-        "custom": _pfx_clean_custom(raw.get("custom")),
+        "custom": custom,
         "background": background,
-        "custom_backgrounds": _pfx_clean_custom(raw.get("custom_backgrounds")),
+        "custom_backgrounds": custom_bgs,
     }
 
 
 def _pfx_save_unlocked(state):
-    path = _pfx_path()
-    folder = os.path.dirname(path)
-    os.makedirs(folder, exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=2, ensure_ascii=False)
-    os.replace(tmp, path)
+    _pfx_atomic_write(
+        _pfx_shared_styles_path(),
+        {
+            "custom": state["custom"],
+            "custom_backgrounds": state["custom_backgrounds"],
+        },
+    )
+    _pfx_atomic_write(
+        _pfx_path(),
+        {
+            "enabled": state["enabled"],
+            "fallback": state["fallback"],
+            "artists": state["artists"],
+            "background": state["background"],
+        },
+    )
 
 
 @app.get("/profile-effects")
@@ -7883,13 +7968,13 @@ def agent_profile_effects():
     with _PFX_LOCK:
         state = _pfx_load_unlocked()
     return jsonify({
-        "app": "ChannelVault",
+        "app": "VidVlt",
         "summary": (
             "Create, tweak, preview, and activate custom artist banner overlays (profile effects) "
             "and full-screen app backgrounds using plain HTML, CSS, and JS."
         ),
         "required_headers": {
-            "X-ChannelVault": "1",
+            "X-VidVlt": "1",
             "note": "Required on API calls (not needed for this /agent endpoint or /preview/... HTML pages).",
         },
         "endpoints": {
@@ -8245,20 +8330,20 @@ def _serve():
     # video or file send holds none. Idle kept-alive connections close after
     # channel_timeout; a progress stream that goes quiet that long is cut too.
     serve(app, host="127.0.0.1", port=PORT, threads=16, channel_timeout=300,
-          connection_limit=200, ident="ChannelVault")
+          connection_limit=200, ident="VidVlt")
 
 
 if __name__ == "__main__":
     if "--version" in sys.argv:
-        print(f"ChannelVault {__version__}")
+        print(f"VidVlt {__version__}")
         sys.exit(0)
     url = f"http://localhost:{PORT}"
     # Before touching the database: a second launch must leave the running one's alone.
     os.makedirs(os.path.dirname(CONFIG_PATH) or ".", exist_ok=True)
     _instance_lock = _single_instance_lock()
     if _port_busy(PORT) or _instance_lock is None:
-        print(f"[api] Port {PORT} already in use — ChannelVault may already be running."
-              if _instance_lock is not None else "[api] ChannelVault is already running with this config.")
+        print(f"[api] Port {PORT} already in use — VidVlt may already be running."
+              if _instance_lock is not None else "[api] VidVlt is already running with this config.")
         print(f"[api] Opening {url}")
         webbrowser.open(url)
         sys.exit(1)
@@ -8286,9 +8371,9 @@ if __name__ == "__main__":
     threading.Thread(target=_warm_thumb_cache, daemon=True).start()
     threading.Thread(target=_fill_missing_channels, daemon=True).start()
     atexit.register(_dl_stop_live)       # Ctrl+C
-    if "--no-browser" not in sys.argv and os.environ.get("CHANNELVAULT_NO_BROWSER") != "1":
+    if "--no-browser" not in sys.argv and os.environ.get("VIDVLT_NO_BROWSER") != "1":
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    print(f"[api] ChannelVault {__version__}")
+    print(f"[api] VidVlt {__version__}")
     print(f"[api] Dashboard → {url}")
     print(f"[api] UI files    {STATIC_DIR}")
     print(f"[api] Config      {CONFIG_PATH}")

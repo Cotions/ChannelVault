@@ -32,7 +32,7 @@ exe = EXE(
     a.scripts,
     a.binaries,
     a.datas,
-    name="channelvault",
+    name="vidvlt",
     console=True,
     strip=False,
     upx=True,

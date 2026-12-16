@@ -8,13 +8,13 @@ const BASE = import.meta.env.DEV ? "http://localhost:3360" : "";
 // preflight, which the backend never grants, nor through an <img> or <iframe>.
 // Same-origin fetch adds it freely. Media URLs (thumbs, stream, export) are the
 // exception: they load via src/href and the backend exempts them.
-const CSRF_HEADERS = { "X-ChannelVault": "1" };
+const CSRF_HEADERS = { "X-VidVlt": "1" };
 
 // The library this page was loaded in. Sent with every request; the backend
 // refuses a write from a tab left open across a profile switch (409), and the
 // tab reloads into the library that is active now.
 function setPageProfile(id) {
-  if (id) CSRF_HEADERS["X-ChannelVault-Profile"] = id;
+  if (id) CSRF_HEADERS["X-VidVlt-Profile"] = id;
 }
 async function json(r) {
   if (r.status === 409) {
