@@ -201,6 +201,10 @@ CSRF_HEADER    = "X-VidVlt"
 # The profile a page was loaded in. A tab left open across a profile switch
 # must not edit the new library with ids from the old one.
 PROFILE_HEADER = "X-VidVlt-Profile"
+# The header names from before the rename (ChannelVault): a userscript installed
+# then keeps sending them until it updates itself to vidvlt.user.js.
+LEGACY_CSRF_HEADER    = "X-ChannelVault"
+LEGACY_PROFILE_HEADER = "X-ChannelVault-Profile"
 # Writes that are fine from any tab: switching itself, quitting, and progress
 # (pinned to its session's own library).
 _PROFILE_FREE_ENDPOINTS = {"activate_profile", "shutdown_app", "watch_progress"}
@@ -295,14 +299,14 @@ def _origin_guard():
         return None                            # nothing to protect; let Flask 404/405
     if _is_public_endpoint():
         return None
-    if not request.headers.get(CSRF_HEADER):
+    if not (request.headers.get(CSRF_HEADER) or request.headers.get(LEGACY_CSRF_HEADER)):
         return jsonify({"ok": False, "error": f"missing {CSRF_HEADER} header"}), 403
     # Every route reads its body as an object; an array or bare value would
     # crash the first body.get() with a 500.
     body = request.get_json(silent=True)
     if body is not None and not isinstance(body, dict):
         return jsonify({"ok": False, "error": "body must be a JSON object"}), 400
-    page_profile = request.headers.get(PROFILE_HEADER)
+    page_profile = request.headers.get(PROFILE_HEADER) or request.headers.get(LEGACY_PROFILE_HEADER)
     if (page_profile and request.method not in ("GET", "HEAD")
             and request.endpoint not in _PROFILE_FREE_ENDPOINTS
             and page_profile != load_config()["active_profile"]):
@@ -3463,6 +3467,8 @@ def export_csv():
 
 @app.get("/userscript/vidvlt.user.js")
 @app.get("/vidvlt.user.js")
+# Where copies installed before the rename (ChannelVault) check for updates.
+@app.get("/userscript/channelvault.user.js")
 def serve_userscript():
     userscript_path = USERSCRIPT_DIR
     response = send_from_directory(
