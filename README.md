@@ -1,7 +1,7 @@
-# ChannelVault
+# VidVlt
 
-[![CI](https://github.com/Cotions/ChannelVault/actions/workflows/ci.yml/badge.svg)](https://github.com/Cotions/ChannelVault/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Cotions/ChannelVault?sort=semver)](https://github.com/Cotions/ChannelVault/releases/latest)
+[![CI](https://github.com/Cotions/VidVlt/actions/workflows/ci.yml/badge.svg)](https://github.com/Cotions/VidVlt/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Cotions/VidVlt?sort=semver)](https://github.com/Cotions/VidVlt/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Tracks locally downloaded YouTube videos. Shows a green badge on YouTube pages for videos you already have. Tag whole videos or individual parts of them, then play only the parts you tagged. Dashboard at `localhost:3360`.
@@ -34,10 +34,10 @@ Tracks locally downloaded YouTube videos. Shows a green badge on YouTube pages f
 Linux x86_64:
 
 ```bash
-curl -L -o channelvault \
-  https://github.com/Cotions/ChannelVault/releases/latest/download/channelvault-linux-x86_64
-chmod +x channelvault
-./channelvault
+curl -L -o vidvlt \
+  https://github.com/Cotions/VidVlt/releases/latest/download/vidvlt-linux-x86_64
+chmod +x vidvlt
+./vidvlt
 ```
 
 One file, ~19 MB. It carries its own Python runtime, the backend and the dashboard, and opens `http://localhost:3360` on start. Install `zenity` for the folder-picker buttons (`sudo apt install zenity`).
@@ -55,7 +55,7 @@ Builds the UI if it is stale, sets up the virtualenv, starts the backend, opens 
 | `./run.sh` | Build if needed, start, open browser |
 | `./run.sh --dev` | Vite dev server with hot reload + backend. UI only: the backend rejects cross-origin API calls, so data will not load. Use `--build` to test against real data |
 | `./run.sh --build` | Force a UI rebuild, then start |
-| `./run.sh --install-launcher` | Add "ChannelVault (source)" to the app menu |
+| `./run.sh --install-launcher` | Add "VidVlt (source)" to the app menu |
 | `./testapp.sh` | Second instance on a **copy** of your database, port 3399 |
 
 To stop it, use **Quit** at the bottom of the sidebar: it asks once, then stops
@@ -81,27 +81,27 @@ Both apps can run at once: live on 3360, test on 3399.
 ### One file, bundled
 
 ```bash
-./bundle.sh            # → ./dist/channelvault  (~19 MB, no Python needed)
+./bundle.sh            # → ./dist/vidvlt  (~19 MB, no Python needed)
 ./bundle.sh --install  # → ~/.local/bin + app menu entry with icon
 ./bundle.sh --uninstall
 ```
 
-The binary embeds the Flask backend, the built React UI and the userscript. Launch it from the app menu or run `channelvault`; it opens `http://localhost:3360` by itself.
+The binary embeds the Flask backend, the built React UI and the userscript. Launch it from the app menu or run `vidvlt`; it opens `http://localhost:3360` by itself.
 
 Where things live:
 
 | Thing | Path |
 |-------|------|
-| Config (bundled binary) | `~/.config/channelvault/config.json` |
+| Config (bundled binary) | `~/.config/vidvlt/config.json` |
 | Config (from source) | `backend/config.json` |
 | Database + artist thumbs | whatever `data_directory` points at |
 
-Environment overrides: `CHANNELVAULT_PORT`, `CHANNELVAULT_CONFIG`, `CHANNELVAULT_NO_BROWSER=1`. Pass `--no-browser` to keep it from opening a tab.
+Environment overrides: `VIDVLT_PORT`, `VIDVLT_CONFIG`, `VIDVLT_NO_BROWSER=1`. Pass `--no-browser` to keep it from opening a tab.
 
 To point a run at throwaway data instead of your real media:
 
 ```bash
-CHANNELVAULT_CONFIG=/tmp/cv.json CHANNELVAULT_PORT=3399 ./run.sh
+VIDVLT_CONFIG=/tmp/cv.json VIDVLT_PORT=3399 ./run.sh
 ```
 
 ---
@@ -120,7 +120,7 @@ Click **Scan Now** to index existing files. The watcher picks up new downloads a
 2. Open this URL to install the script:
 
 ```
-https://raw.githubusercontent.com/Cotions/ChannelVault/master/userscript/channelvault.user.js
+https://raw.githubusercontent.com/Cotions/VidVlt/master/userscript/vidvlt.user.js
 ```
 
 3. Allow `localhost` connections when Tampermonkey prompts.
@@ -145,7 +145,7 @@ The first check of a channel only counts uploads from the last few days as new; 
 
 ## 3c — Downloading from the app
 
-If [yt-dlp](https://github.com/yt-dlp/yt-dlp) is installed (on the PATH), Inbox items, wanted videos on an artist page and the userscript's ⋯ menu get a **Download** button. ChannelVault does not ship or update yt-dlp: it runs the one you have, with the cookies and JavaScript runtime set under **Settings → YouTube**. Keep it current yourself (`yt-dlp -U`, or your package manager); YouTube breaks old versions every few weeks.
+If [yt-dlp](https://github.com/yt-dlp/yt-dlp) is installed (on the PATH), Inbox items, wanted videos on an artist page and the userscript's ⋯ menu get a **Download** button. VidVlt does not ship or update yt-dlp: it runs the one you have, with the cookies and JavaScript runtime set under **Settings → YouTube**. Keep it current yourself (`yt-dlp -U`, or your package manager); YouTube breaks old versions every few weeks.
 
 Only YouTube videos, one at a time. Each one downloads into `<data directory>/downloads/` and is then filed like an import: into `<watch folder>/<channel>/`, tagged (title, channel as artist, date, link, chapters, thumbnail embedded and saved beside it as `.webp`). A video already in the vault is refused.
 
@@ -168,7 +168,7 @@ One segment can carry several tags, and one tag can sit on hundreds of segments 
 
 ### Segments arrive on their own
 
-Videos downloaded with chapters already have them embedded. ChannelVault reads those with `ffprobe` and turns each one into a segment, so most of the work is done before you touch anything. On the **Tags** page, **Import chapters** does this for every video that has none yet.
+Videos downloaded with chapters already have them embedded. VidVlt reads those with `ffprobe` and turns each one into a segment, so most of the work is done before you touch anything. On the **Tags** page, **Import chapters** does this for every video that has none yet.
 
 A rescan never overwrites a video that already has segments, so your edits are safe. **Re-import chapters** on a video page refreshes the ones that came from the file and keeps the ones you drew by hand.
 
@@ -190,7 +190,7 @@ You can also narrow the home grid with the **Tags** menu beside the search field
 
 ## 4b — The player
 
-ChannelVault draws its own player controls instead of the browser's, because the
+VidVlt draws its own player controls instead of the browser's, because the
 browser's could not say what is true here.
 
 **Volume goes past 100%.** A media element stops at its own 100%, which on a
@@ -278,7 +278,7 @@ once no video uses it as a track anymore.
 
 ## yt-dlp tip
 
-Use this flag so metadata is embedded and ChannelVault can read it:
+Use this flag so metadata is embedded and VidVlt can read it:
 
 ```bash
 yt-dlp --embed-metadata -o "~/Downloads/%(title)s.%(ext)s" <URL>
@@ -307,16 +307,16 @@ Choosing a browser clears that badge and puts them back in the queue.
 ## Folder structure
 
 ```
-ChannelVault/
+VidVlt/
 ├── run.sh               # One-click start from source
 ├── testapp.sh           # Test instance: copied database, real videos read-only
 ├── bundle.sh            # Build the single-file executable
 ├── agents/agent.md      # Orientation for AI coding agents
 ├── SECURITY.md          # Threat model and how to report an issue
 ├── packaging/
-│   ├── channelvault.spec        # PyInstaller bundle definition
-│   ├── ChannelVault.desktop     # App menu entry template
-│   └── channelvault.svg         # Icon
+│   ├── vidvlt.spec        # PyInstaller bundle definition
+│   ├── VidVlt.desktop     # App menu entry template
+│   └── vidvlt.svg         # Icon
 ├── backend/
 │   ├── tracker.py       # Flask API + file watcher + SPA serving
 │   ├── start.sh         # Compatibility shim → run.sh
@@ -324,7 +324,7 @@ ChannelVault/
 ├── docs/db-schema.mmd   # Database diagram
 ├── frontend/            # React + Vite dashboard (built into frontend/dist)
 └── userscript/
-    └── channelvault.user.js
+    └── vidvlt.user.js
 ```
 
 ---
@@ -333,7 +333,7 @@ ChannelVault/
 
 | Command | What it does |
 |---------|--------------|
-| `./bundle.sh` | Build `dist/channelvault` locally |
+| `./bundle.sh` | Build `dist/vidvlt` locally |
 | `./release.sh v0.1.0` | Tag and push; CI builds and publishes the release |
 
 CI (`.github/workflows/ci.yml`) lints the UI, builds the bundle and smoke-tests the running binary on every push and PR. Tagging `v*` triggers `release.yml`, which stamps the version into the binary, builds on Ubuntu 22.04 (low glibc floor, so it runs on older distros) and attaches the binary, a `.tar.gz` and `SHA256SUMS.txt` to the GitHub release.
@@ -341,7 +341,7 @@ CI (`.github/workflows/ci.yml`) lints the UI, builds the bundle and smoke-tests 
 Every release also carries a build provenance attestation. To prove a download came out of this repository's CI rather than somewhere else:
 
 ```bash
-gh attestation verify channelvault-linux-x86_64 --repo Cotions/ChannelVault
+gh attestation verify vidvlt-linux-x86_64 --repo Cotions/VidVlt
 ```
 
 Python dependencies and GitHub Actions are pinned exactly, so a rebuild of the same tag yields the same inputs. See [SECURITY.md](SECURITY.md) for the threat model and how to report an issue.
@@ -358,10 +358,10 @@ MIT — see [LICENSE](LICENSE).
 
 ## API endpoints
 
-Every API call must send the header `X-ChannelVault: 1`, GET included, or the server answers 403. That is what keeps a random web page in another tab from driving your vault: a cross-origin page cannot attach a custom header. The dashboard and the userscript add it for you. Only the SPA pages, `/assets`, the userscript file, media routes loaded into `<img>`/`<video>` (`/thumb*`, `/stream`, `/audio-track`, `/artist-thumb`, `/thumbnail-version`, `/import/thumb`) and the `/export/*` downloads are reachable by URL alone.
+Every API call must send the header `X-VidVlt: 1`, GET included, or the server answers 403. That is what keeps a random web page in another tab from driving your vault: a cross-origin page cannot attach a custom header. The dashboard and the userscript add it for you. Only the SPA pages, `/assets`, the userscript file, media routes loaded into `<img>`/`<video>` (`/thumb*`, `/stream`, `/audio-track`, `/artist-thumb`, `/thumbnail-version`, `/import/thumb`) and the `/export/*` downloads are reachable by URL alone.
 
 ```bash
-curl -H 'X-ChannelVault: 1' http://localhost:3360/videos
+curl -H 'X-VidVlt: 1' http://localhost:3360/videos
 ```
 
 Video ids must be the 11 character YouTube shape; anything else is a 404.
@@ -504,5 +504,5 @@ Video ids must be the 11 character YouTube shape; anything else is a 404.
 | GET | `/import/thumb` | Its sidecar thumbnail |
 | POST | `/import/fetch-meta` | Suggest metadata from YouTube, writing nothing |
 | POST | `/import/enrich` | Write tags into the file itself with ffmpeg |
-| GET | `/userscript/channelvault.user.js` | The userscript, always fresh |
+| GET | `/userscript/vidvlt.user.js` | The userscript, always fresh |
 | POST | `/shutdown` | Stop the backend and exit (the sidebar's Quit button) |

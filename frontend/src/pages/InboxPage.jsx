@@ -325,7 +325,7 @@ export default function InboxPage({ query, onMarked }) {
               </summary>
               <p className="inbox-help">
                 Only channels you follow are checked: use “Follow uploads” on the artist page. Following
-                needs the channel's YouTube id, and ChannelVault never looks it up on its own. It learns it
+                needs the channel's YouTube id, and VidVlt never looks it up on its own. It learns it
                 when you open one of the channel's videos or its page on YouTube with the userscript
                 installed, or when you use “Fetch metadata” on one of its videos; then following is one
                 click. You can also paste the id there.

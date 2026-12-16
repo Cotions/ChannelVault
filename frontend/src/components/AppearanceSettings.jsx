@@ -1,4 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { PackImportModal } from "vlt-ui";
+import {
+  downloadPackFile, exportBundlePack, isPresetThemeId, resolveUniqueId,
+} from "vlt-ui/pack";
+import "vlt-ui/styles/pack.css";
 import Icon from "./Icon";
 import EffectStudio from "./EffectStudio";
 import {
@@ -6,7 +11,8 @@ import {
   getCustomThemes, palette, saveCustomThemes, setActiveTheme, themeColors,
 } from "../lib/theme";
 import {
-  useEffectPrefs, getAllEffects, setEffectsEnabled, setFallbackEffect,
+  useEffectPrefs, getAllBackgrounds, getAllEffects, getBackgroundById, getEffectById,
+  setEffectsEnabled, setFallbackEffect,
   saveCustomEffect, deleteCustomEffect,
   setActiveBackground, saveCustomBackground, deleteCustomBackground,
 } from "../lib/profileEffects";
@@ -450,9 +456,17 @@ function RatingSettings({ saved, onSaved }) {
 }
 
 export default function AppearanceSettings({ rating, onRatingSaved }) {
+  const prefs = useEffectPrefs();
   const [custom, setCustom] = useState(getCustomThemes);
   const [activeId, setActiveId] = useState(getActiveId);
   const [editing, setEditing] = useState(null);
+  const [packModalOpen, setPackModalOpen] = useState(false);
+
+  const existingIds = useMemo(() => ({
+    themes: new Set(custom.map(t => t.id)),
+    backgrounds: new Set((prefs.custom_backgrounds || []).map(b => b.id)),
+    effects: new Set((prefs.custom || []).map(e => e.id)),
+  }), [custom, prefs.custom, prefs.custom_backgrounds]);
 
   function pick(theme) {
     setActiveTheme(theme);
@@ -486,8 +500,94 @@ export default function AppearanceSettings({ rating, onRatingSaved }) {
     if (activeId === theme.id) pick(PRESETS[0]);
   }
 
+  function installThemeItem(item, collisionMode, activate) {
+    const stored = getCustomThemes();
+    const taken = new Set([...PRESETS.map(p => p.id), ...stored.map(t => t.id)]);
+    const id = isPresetThemeId(item.id) || (collisionMode === "copy" && stored.some(t => t.id === item.id))
+      ? resolveUniqueId(item.id, taken)
+      : item.id;
+    const nextTheme = { ...item, id };
+    const list = stored.some(c => c.id === id)
+      ? stored.map(c => (c.id === id ? nextTheme : c))
+      : [...stored, nextTheme];
+    saveCustomThemes(list);
+    setCustom(getCustomThemes());
+    if (activate) pick(nextTheme);
+  }
+
+  async function installEffectItem(item, kind, collisionMode, activate) {
+    const existingList = kind === "background" ? getAllBackgrounds(prefs) : getAllEffects(prefs);
+    const builtinIds = new Set((kind === "background" ? BUILTIN_BACKGROUNDS : BUILTIN_EFFECTS).map(x => x.id));
+    const customIds = new Set((kind === "background" ? (prefs.custom_backgrounds || []) : (prefs.custom || [])).map(x => x.id));
+    const taken = new Set(existingList.map(x => x.id));
+    const id = builtinIds.has(item.id) || (collisionMode === "copy" && customIds.has(item.id))
+      ? resolveUniqueId(item.id, taken)
+      : item.id;
+    const draft = { id, name: item.name, hint: item.hint || "", html: item.html || "", css: item.css || "", js: item.js || "" };
+    if (kind === "background") {
+      await saveCustomBackground(draft, { activate });
+    } else {
+      const saved = await saveCustomEffect(draft);
+      if (activate) {
+        setEffectsEnabled(true);
+        setFallbackEffect(saved.id);
+      }
+    }
+  }
+
+  async function handleInstallPack(pack, { collisionMode, activate }) {
+    if (pack.kind === "theme") {
+      installThemeItem({ id: pack.id, name: pack.name, ...pack.payload }, collisionMode, activate);
+    } else if (pack.kind === "profile-effect" || pack.kind === "background") {
+      await installEffectItem({ id: pack.id, name: pack.name, hint: pack.hint, ...pack.payload }, pack.kind, collisionMode, activate);
+    } else if (pack.kind === "bundle") {
+      if (pack.payload.theme) {
+        installThemeItem(pack.payload.theme, collisionMode, activate);
+      }
+      if (pack.payload.background) {
+        await installEffectItem(pack.payload.background, "background", collisionMode, activate);
+      }
+      if (pack.payload.profileEffect) {
+        await installEffectItem(pack.payload.profileEffect, "profile-effect", collisionMode, activate);
+      }
+    }
+  }
+
+  function handleExportBundle() {
+    const activeTheme = getActiveTheme();
+    const activeBg = prefs.background && prefs.background !== "none" ? getBackgroundById(prefs.background, prefs) : null;
+    const activeFx = prefs.enabled && prefs.fallback && prefs.fallback !== "none" ? getEffectById(prefs.fallback, prefs) : null;
+    const bundle = exportBundlePack({
+      name: `${activeTheme.name} Style`,
+      hint: "Exported theme, background, and profile effect bundle",
+      theme: activeTheme,
+      background: activeBg,
+      profileEffect: activeFx,
+    });
+    downloadPackFile(bundle);
+  }
+
   return (
     <>
+      {!editing && (
+        <div className="pack-bar" style={{ marginBottom: "18px" }}>
+          <div>
+            <div className="card-title">Style packs &amp; bank</div>
+            <p className="field-hint pack-bar-lede">
+              Import or export portable <code>vlt-pack/v1</code> themes, backgrounds, profile effects, and bundles — or browse a Style Bank repo.
+            </p>
+          </div>
+          <div className="pack-bar-actions">
+            <button type="button" className="btn-secondary" onClick={handleExportBundle}>
+              <Icon name="download" size={14} />Export current style
+            </button>
+            <button type="button" className="btn-primary" onClick={() => setPackModalOpen(true)}>
+              <Icon name="layers" size={14} />Import / Style Bank
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="theme-section-head">
         <div className="card-title">Themes</div>
         {!editing && (
@@ -538,6 +638,14 @@ export default function AppearanceSettings({ rating, onRatingSaved }) {
       {!editing && <ProfileEffectSettings />}
       {!editing && (
         <RatingSettings saved={rating || DEFAULT_RATING} onSaved={onRatingSaved} />
+      )}
+      {packModalOpen && (
+        <PackImportModal
+          existingIds={existingIds}
+          onInstall={handleInstallPack}
+          onClose={() => setPackModalOpen(false)}
+          bankStorageKey="cv:pack-bank-url"
+        />
       )}
     </>
   );

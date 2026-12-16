@@ -1,5 +1,5 @@
 #!/bin/bash
-# ChannelVault — one-click start from source.
+# VidVlt — one-click start from source.
 #
 #   ./run.sh          build the UI if needed, start the backend, open the browser
 #   ./run.sh --dev    same, but with the Vite dev server for hot reload
@@ -14,7 +14,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 # --- relaunch inside a terminal when double-clicked ------------------------
 # Only when there is no tty and no terminal at all, so piped or scripted runs
 # (CI, `./run.sh > log`, another script) stay in place.
-if ! [ -t 0 ] && ! [ -t 1 ] && [ -z "${TERM:-}" ] && [ "${CHANNELVAULT_NO_TERMINAL:-}" != "1" ]; then
+if ! [ -t 0 ] && ! [ -t 1 ] && [ -z "${TERM:-}" ] && [ "${VIDVLT_NO_TERMINAL:-}" != "1" ]; then
   for term in gnome-terminal xfce4-terminal konsole xterm; do
     command -v "$term" &>/dev/null || continue
     case "$term" in
@@ -40,18 +40,18 @@ if [ "$MODE" = launcher ]; then
   APP_DIR="$HOME/.local/share/applications"
   ICON_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
   mkdir -p "$APP_DIR" "$ICON_DIR"
-  install -m 644 "$ROOT/packaging/channelvault.svg" "$ICON_DIR/channelvault-src.svg"
+  install -m 644 "$ROOT/packaging/vidvlt.svg" "$ICON_DIR/vidvlt-src.svg"
   sed -e "s|__EXEC__|bash \"$ROOT/run.sh\"|" \
-      -e "s|__ICON__|channelvault-src|" \
-      -e "s|^Name=ChannelVault$|Name=ChannelVault (source)|" \
+      -e "s|__ICON__|vidvlt-src|" \
+      -e "s|^Name=VidVlt$|Name=VidVlt (source)|" \
       -e "s|^Terminal=false$|Terminal=true|" \
-      "$ROOT/packaging/ChannelVault.desktop" > "$APP_DIR/ChannelVault-source.desktop"
+      "$ROOT/packaging/VidVlt.desktop" > "$APP_DIR/VidVlt-source.desktop"
   command -v update-desktop-database &>/dev/null && update-desktop-database "$APP_DIR" || true
-  printf '\033[1;32m▸\033[0m Added "ChannelVault (source)" to your app menu.\n'
+  printf '\033[1;32m▸\033[0m Added "VidVlt (source)" to your app menu.\n'
   exit 0
 fi
 
-PORT="${CHANNELVAULT_PORT:-3360}"
+PORT="${VIDVLT_PORT:-3360}"
 VENV="$ROOT/backend/venv"
 DIST="$ROOT/frontend/dist"
 
@@ -67,9 +67,9 @@ if python3 -c "import socket,sys; s=socket.socket(); sys.exit(0 if s.connect_ex(
   [[ "$confirm" =~ ^[Yy]$ ]] || die "Aborted."
   port_free() { ! python3 -c "import socket,sys; s=socket.socket(); sys.exit(0 if s.connect_ex(('127.0.0.1',$PORT))==0 else 1)"; }
   wait_free() { for _ in $(seq "$1"); do port_free && return 0; sleep 0.5; done; return 1; }
-  # A running ChannelVault quits cleanly on request, finishing any file move
+  # A running VidVlt quits cleanly on request, finishing any file move
   # first. Anything else gets SIGTERM; never SIGKILL mid-write.
-  curl -s -m 3 -X POST -H "X-ChannelVault: 1" "http://127.0.0.1:${PORT}/shutdown" >/dev/null 2>&1 || true
+  curl -s -m 3 -X POST -H "X-VidVlt: 1" "http://127.0.0.1:${PORT}/shutdown" >/dev/null 2>&1 || true
   if ! wait_free 40; then
     fuser -k -TERM "${PORT}/tcp" 2>/dev/null || true
     wait_free 20 || die "Port $PORT is still in use. Stop that process yourself, then run again."
@@ -116,7 +116,7 @@ if [ "$MODE" = dev ]; then
   say "Starting backend on :$PORT (UI at the Vite URL above)"
   # Not exec: the shell has to outlive the backend for the trap to stop Vite
   # (Quit in the UI ends only the backend).
-  CHANNELVAULT_NO_BROWSER=1 "$VENV/bin/python" "$ROOT/backend/tracker.py"
+  VIDVLT_NO_BROWSER=1 "$VENV/bin/python" "$ROOT/backend/tracker.py"
   exit
 fi
 
@@ -124,5 +124,5 @@ if [ "$MODE" = build ] || ui_is_stale; then
   build_ui
 fi
 
-say "Starting ChannelVault on http://localhost:$PORT"
+say "Starting VidVlt on http://localhost:$PORT"
 exec "$VENV/bin/python" "$ROOT/backend/tracker.py" "$@"

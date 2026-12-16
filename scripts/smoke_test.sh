@@ -1,11 +1,11 @@
 #!/bin/bash
-# Start a built ChannelVault binary against a throwaway config and check the
+# Start a built VidVlt binary against a throwaway config and check the
 # API's guards (header, host allowlist, id validation, no CORS) and quit.
 # Used by CI on every push and by the release workflow before publishing.
 #
-#   scripts/smoke_test.sh ./dist/channelvault
+#   scripts/smoke_test.sh ./dist/vidvlt
 set -euo pipefail
-BIN="${1:?usage: smoke_test.sh <path to channelvault binary>}"
+BIN="${1:?usage: smoke_test.sh <path to vidvlt binary>}"
 PORT="${SMOKE_PORT:-3399}"
 WORK="$(mktemp -d)"
 mkdir -p "$WORK/watch" "$WORK/data"
@@ -15,9 +15,9 @@ EOF
 
 "$BIN" --version
 
-CHANNELVAULT_CONFIG="$WORK/config.json" \
-CHANNELVAULT_PORT="$PORT" \
-CHANNELVAULT_NO_BROWSER=1 \
+VIDVLT_CONFIG="$WORK/config.json" \
+VIDVLT_PORT="$PORT" \
+VIDVLT_NO_BROWSER=1 \
 "$BIN" &
 PID=$!
 trap 'kill $PID 2>/dev/null || true' EXIT
@@ -25,13 +25,13 @@ trap 'kill $PID 2>/dev/null || true' EXIT
 # /config needs the header: without it the poll only ever sees 403.
 up=0
 for _ in $(seq 1 30); do
-  if curl -sf -o /dev/null -H 'X-ChannelVault: 1' "http://localhost:$PORT/config"; then up=1; break; fi
+  if curl -sf -o /dev/null -H 'X-VidVlt: 1' "http://localhost:$PORT/config"; then up=1; break; fi
   sleep 1
 done
 [ "$up" = 1 ] || { echo "✗ server did not come up on port $PORT"; exit 1; }
 
 fail=0
-H='X-ChannelVault: 1'
+H='X-VidVlt: 1'
 # expect <code> <path> [curl args...]
 expect() {
   want=$1; path=$2; shift 2
@@ -43,7 +43,7 @@ echo "-- public by URL alone"
 expect 200 /                       -H 'Accept: text/html'
 expect 200 /playlists              -H 'Accept: text/html'
 expect 200 /artist/Example         -H 'Accept: text/html'
-expect 200 /channelvault.user.js
+expect 200 /vidvlt.user.js
 
 echo "-- API needs the header"
 expect 200 /videos                 -H "$H"

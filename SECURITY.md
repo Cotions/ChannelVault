@@ -1,6 +1,6 @@
 # Security
 
-ChannelVault is a single-user desktop tool. It runs a small HTTP server on
+VidVlt is a single-user desktop tool. It runs a small HTTP server on
 `127.0.0.1` and never listens on the network. The threat it defends against is
 the user's own browser: a hostile web page open in another tab that tries to
 drive the local API.
@@ -9,7 +9,7 @@ drive the local API.
 
 - **No CORS grant.** The server never sends `Access-Control-Allow-*` headers, so
   a cross-origin page cannot read any response.
-- **Custom header on every API call.** Requests without `X-ChannelVault` are
+- **Custom header on every API call.** Requests without `X-VidVlt` are
   refused, whatever the method. A web page cannot attach a custom header
   cross-origin without a preflight the server denies, nor through `<img>`,
   `<iframe>` or a navigation. The dashboard and the Tampermonkey userscript send
@@ -25,7 +25,7 @@ drive the local API.
 - **Reproducible releases.** Python dependencies are pinned exactly, GitHub
   Actions are pinned to commit SHAs, and each release ships a build provenance
   attestation you can check with
-  `gh attestation verify channelvault-linux-x86_64 --repo Cotions/ChannelVault`.
+  `gh attestation verify vidvlt-linux-x86_64 --repo Cotions/VidVlt`.
 
 ## What it does not do
 
