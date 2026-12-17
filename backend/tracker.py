@@ -8021,6 +8021,8 @@ def agent_profile_effects():
                 "starPath": "(size) => string 4-point sparkle SVG path",
                 "reducedMotion": "boolean prefers-reduced-motion",
                 "onCleanup": "(fn) => void register teardown callback",
+                "pointer": "{ x, y, inside } | null last cursor position in frame px (hover only, no clicks)",
+                "onPointer": "(fn) => unsubscribe; fn({ x, y, inside }) while the cursor is over the frame, once with inside:false when it leaves",
             },
         },
         "builtins": {
@@ -8152,8 +8154,9 @@ def preview_custom_profile_effect(eid):
   var INIT={init_json};
   function rng(s){{var v=1,x=s==null?INIT.seed:String(s);for(var i=0;i<x.length;i++)v=(v*31+x.charCodeAt(i))%2147483647||1;return function(){{return(v=(v*16807)%2147483647)/2147483647;}};}}
   function starPath(s){{var k=s*0.12;return"M0 "+(-s)+"C"+k+" "+(-k)+" "+k+" "+(-k)+" "+s+" 0C"+k+" "+k+" "+k+" "+k+" 0 "+s+"C"+(-k)+" "+k+" "+(-k)+" "+k+" "+(-s)+" 0C"+(-k)+" "+(-k)+" "+(-k)+" "+(-k)+" 0 "+(-s)+"Z";}}
-  window.ctx={{root:document.getElementById("root"),w:INIT.w,h:INIT.h,avoid:INIT.avoid,seed:INIT.seed,rng:rng,starPath:starPath,reducedMotion:false,onCleanup:function(){{}}}};
+  window.ctx={{root:document.getElementById("root"),w:INIT.w,h:INIT.h,avoid:INIT.avoid,seed:INIT.seed,rng:rng,starPath:starPath,reducedMotion:false,onCleanup:function(){{}},pointer:null,onPointer:function(f){{if(typeof f!=="function")return function(){{}};P.push(f);return function(){{var k=P.indexOf(f);if(k>=0)P.splice(k,1);}};}}}};
   var ctx=window.ctx;
+  var P=[];function tell(x,y,i){{var p={{x:x,y:y,inside:i}};ctx.pointer={{x:x,y:y,inside:i}};for(var k=0;k<P.length;k++){{try{{P[k](p);}}catch(_){{}}}}}}window.addEventListener("pointermove",function(e){{var r=ctx.root.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,i=x>=0&&y>=0&&x<r.width&&y<r.height;if(i||(ctx.pointer&&ctx.pointer.inside))tell(x,y,i);}},{{passive:true}});
   {safe_js}
 }})();</script></body></html>"""
     return Response(html_doc, mimetype="text/html; charset=utf-8")
@@ -8241,8 +8244,9 @@ def preview_custom_background(bid):
   var INIT={init_json};
   function rng(s){{var v=1,x=s==null?INIT.seed:String(s);for(var i=0;i<x.length;i++)v=(v*31+x.charCodeAt(i))%2147483647||1;return function(){{return(v=(v*16807)%2147483647)/2147483647;}};}}
   function starPath(s){{var k=s*0.12;return"M0 "+(-s)+"C"+k+" "+(-k)+" "+k+" "+(-k)+" "+s+" 0C"+k+" "+k+" "+k+" "+k+" 0 "+s+"C"+(-k)+" "+k+" "+(-k)+" "+k+" "+(-s)+" 0C"+(-k)+" "+(-k)+" "+(-k)+" "+(-k)+" 0 "+(-s)+"Z";}}
-  window.ctx={{root:document.getElementById("root"),w:INIT.w,h:INIT.h,avoid:null,seed:INIT.seed,rng:rng,starPath:starPath,reducedMotion:false,onCleanup:function(){{}}}};
+  window.ctx={{root:document.getElementById("root"),w:INIT.w,h:INIT.h,avoid:null,seed:INIT.seed,rng:rng,starPath:starPath,reducedMotion:false,onCleanup:function(){{}},pointer:null,onPointer:function(f){{if(typeof f!=="function")return function(){{}};P.push(f);return function(){{var k=P.indexOf(f);if(k>=0)P.splice(k,1);}};}}}};
   var ctx=window.ctx;
+  var P=[];function tell(x,y,i){{var p={{x:x,y:y,inside:i}};ctx.pointer={{x:x,y:y,inside:i}};for(var k=0;k<P.length;k++){{try{{P[k](p);}}catch(_){{}}}}}}window.addEventListener("pointermove",function(e){{var r=ctx.root.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,i=x>=0&&y>=0&&x<r.width&&y<r.height;if(i||(ctx.pointer&&ctx.pointer.inside))tell(x,y,i);}},{{passive:true}});
   {safe_js}
 }})();</script></body></html>"""
     return Response(html_doc, mimetype="text/html; charset=utf-8")
