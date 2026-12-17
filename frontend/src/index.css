@@ -368,7 +368,7 @@ input[type="text"].header-search:focus {
   border-radius: 10px;
   background: rgba(13, 16, 23, 0.7);
   display: flex; flex-direction: column; gap: 10px;
-  animation: statRise 0.35s ease both;
+  animation: statRise 0.35s ease backwards;
 }
 .side-dl-head { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; color: var(--text-dim); }
 .side-dl-count { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--accent-text); }
@@ -422,7 +422,7 @@ input[type="text"].header-search:focus {
   padding: 40px;
   text-align: center;
   background: var(--bg);
-  animation: pageIn 0.4s ease both;
+  animation: pageIn 0.4s ease backwards;
 }
 .quit-screen h2 { font-family: var(--display); font-size: 22px; font-weight: 700; }
 .quit-screen p { color: var(--muted); font-size: 14px; max-width: 420px; }
@@ -437,13 +437,16 @@ main {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  animation: pageIn 0.4s ease both;
+  animation: pageIn 0.4s ease backwards;
 }
+/* pageIn, statRise and modalRise fill backwards only: the start pose holds during any
+   delay, and once done the element keeps no transform. Filling forwards (or
+   both) leaves an identity transform behind even with none in the to frame,
+   which makes <main> and each risen panel a stacking context: page z-index
+   drops below the fixed miniplayer shell, and the profile-effect menu falls
+   under the video grid. */
 @keyframes pageIn {
   from { opacity: 0; transform: translateY(8px); }
-  /* No transform in the resting (to) state: with animation-fill-mode:both a
-     translateY(0) here would persist and make <main> a stacking context,
-     trapping page z-index below the fixed miniplayer shell. */
   to   { opacity: 1; }
 }
 
@@ -552,7 +555,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.85);
-  animation: pageIn 0.14s ease both;
+  animation: pageIn 0.14s ease backwards;
 }
 .menu-item {
   display: flex; align-items: center; gap: 12px;
@@ -590,6 +593,12 @@ button:disabled { opacity: 0.5; cursor: default; }
 .menu-confirm-actions button { padding: 7px 14px; }
 
 /* ── Modal ──────────────────────────────────────────────── */
+/* The page under an open modal or the Effect Studio stays put: the overlay is
+   its own scroll container with contained overscroll, so wheel and touch
+   scrolling stop there instead of chaining to the page behind. Hiding the
+   page's overflow instead would drop the 8px scrollbar and shift the layout
+   (scrollbar-gutter does not hold space for a styled ::-webkit-scrollbar). */
+.modal-overlay, .pfx-studio-overlay { overflow-y: auto; overscroll-behavior: contain; }
 .modal-overlay {
   position: fixed; inset: 0;
   background: rgba(5, 7, 11, 0.7);
@@ -597,7 +606,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   -webkit-backdrop-filter: blur(6px);
   display: flex; align-items: center; justify-content: center;
   z-index: 100;
-  animation: pageIn 0.2s ease both;
+  animation: pageIn 0.2s ease backwards;
 }
 .modal {
   background:
@@ -611,7 +620,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   padding: 24px;
   display: flex; flex-direction: column; gap: 16px;
   box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.9);
-  animation: modalRise 0.28s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: modalRise 0.28s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 @keyframes modalRise {
   from { opacity: 0; transform: translateY(16px) scale(0.98); }
@@ -1024,7 +1033,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   border: 1px solid var(--border);
   border-radius: 10px;
   transition: border-color 0.15s;
-  animation: statRise 0.35s ease both;
+  animation: statRise 0.35s ease backwards;
 }
 .mark-row:hover { border-color: rgba(var(--glow-rgb), 0.35); }
 .mark-thumb { position: relative; width: 128px; aspect-ratio: 16 / 9; border-radius: 7px; overflow: hidden; flex-shrink: 0; background: var(--surface); }
@@ -1332,7 +1341,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   color: var(--text);
   background: rgba(6, 8, 12, 0.88);
   pointer-events: none;
-  animation: pageIn 0.2s ease both;
+  animation: pageIn 0.2s ease backwards;
 }
 .card-status.is-bad { color: #ffb3b5; }
 
@@ -1620,7 +1629,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .vp-status {
   font-size: 13.5px; font-weight: 600; color: var(--accent-text); font-variant-numeric: tabular-nums;
   padding: 5px 12px; border-radius: 999px; background: rgba(var(--glow-rgb), 0.1); border: 1px solid rgba(var(--glow-rgb), 0.25);
-  animation: statRise 0.25s ease both;
+  animation: statRise 0.25s ease backwards;
 }
 /* Wrap sits above the inline shell (z1) so the cycle button stays clickable;
    the dock is a transparent placeholder the shell overlays. */
@@ -1643,7 +1652,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   z-index: 61;
   border: 1px solid var(--border);
   box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.85);
-  animation: statRise 0.25s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: statRise 0.25s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 .cv-shell:fullscreen { width: 100%; height: 100%; border-radius: 0; }
 .cv-stage { position: relative; width: 100%; height: 100%; cursor: pointer; }
@@ -1699,7 +1708,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   padding: 5px 6px 5px 12px; border-radius: 999px;
   background: rgba(6, 8, 12, 0.78);
   font-size: 13.5px; color: rgba(255, 255, 255, 0.8);
-  animation: statRise 0.3s ease-out both;
+  animation: statRise 0.3s ease-out backwards;
 }
 .cv-resume b { font-family: var(--mono); color: #fff; }
 .cv-resume-btn, .cv-resume-x {
@@ -1720,7 +1729,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   width: min(420px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto;
   padding: 14px 16px; border-radius: 12px;
   background: rgba(14, 17, 24, 0.96); border: 1px solid var(--border);
-  animation: modalRise 0.18s ease-out both;
+  animation: modalRise 0.18s ease-out backwards;
 }
 .cv-keys-head {
   display: flex; align-items: center; justify-content: space-between;
@@ -2184,13 +2193,13 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
 .tag-picker-create.is-on { background: rgba(var(--glow-rgb), 0.12); }
 .tag-picker-empty { padding: 7px 8px; font-size: 12.5px; color: var(--muted); }
 
-.vp-tags { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; animation: statRise 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.vp-tags { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; animation: statRise 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) backwards; }
 .vp-tags-label {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 14px; color: var(--text-dim); font-weight: 600;
 }
 
-.vp-segments { animation: statRise 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.vp-segments { animation: statRise 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) backwards; }
 .seg-list { display: flex; flex-direction: column; gap: 6px; }
 .seg-list-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
 .seg-mark { margin-left: auto; }
@@ -2202,7 +2211,7 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 10px;
-  animation: statRise 0.25s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: statRise 0.25s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 .seg-form-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
 .seg-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: var(--text-dim); font-weight: 600; }
@@ -2341,7 +2350,7 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
   border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.9);
-  animation: statRise 0.16s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: statRise 0.16s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 .tag-select-search {
   display: flex; align-items: center; gap: 7px;
@@ -2428,7 +2437,7 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
   padding: 4px 12px 12px 38px;
   border-top: 1px dashed var(--border-soft);
   margin-top: 2px;
-  animation: statRise 0.25s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: statRise 0.25s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 .tag-rules .field-hint { margin-top: 8px; }
 .tag-rules-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -2472,7 +2481,7 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
   border-radius: 9px;
   overflow: hidden;
   z-index: 2;
-  animation: statRise 0.25s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: statRise 0.25s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 .queue-bar-progress {
   position: absolute; left: 0; top: 0; bottom: 0;
@@ -2785,7 +2794,7 @@ a.tag-chip:hover { filter: brightness(1.2); box-shadow: 0 0 0 1px currentColor i
   display: flex;
   flex-direction: column;
   gap: 10px;
-  animation: statRise 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: statRise 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
   position: relative;
 }
 .creator-profile-top { display: flex; align-items: center; gap: 14px; }
@@ -3062,6 +3071,9 @@ a.creator-profile-handle:hover { text-decoration: underline; }
 
 .pfx-setting { display: flex; align-items: center; gap: 10px; font-size: 14px; margin-top: 8px; }
 .pfx-menu { position: absolute; top: 10px; right: 10px; z-index: 3; }
+/* The picker hangs from the banner's right corner, so it opens leftward, and
+   tall enough to show every effect with its hint. */
+.pfx-menu .tag-picker-menu { left: auto; right: 0; max-height: min(420px, 70vh); }
 /* keep a long name or handle from running under the corner button */
 .creator-profile:has(.pfx-menu) .creator-profile-top { padding-right: 28px; }
 .pfx-toggle {
@@ -3099,7 +3111,7 @@ a.creator-profile-handle:hover { text-decoration: underline; }
 }
 .rediscover-mode:hover { color: var(--text); }
 .rediscover-mode.is-on { color: var(--glow); background: rgba(var(--glow-rgb), 0.1); }
-.rediscover-item { display: flex; flex-direction: column; gap: 6px; animation: statRise 0.5s ease both; }
+.rediscover-item { display: flex; flex-direction: column; gap: 6px; animation: statRise 0.5s ease backwards; }
 .rediscover-item > :first-child { flex: 1; }
 .rediscover-why { font-family: var(--body); font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--muted); padding-left: 2px; }
 
@@ -3431,7 +3443,7 @@ a.creator-profile-handle:hover { text-decoration: underline; }
 }
 @keyframes dlSweep { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 .dl-dialog-options:not(.is-loaded) .dl-option-note { opacity: 0.6; }
-.dl-dialog-options.is-loaded .dl-option-note { animation: statRise 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.dl-dialog-options.is-loaded .dl-option-note { animation: statRise 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) backwards; }
 @media (prefers-reduced-motion: reduce) {
   .dl-dialog-spinner, .dl-dialog-sweep.is-on::after, .dl-dialog-status.is-done, .dl-dialog-options.is-loaded .dl-option-note { animation: none; }
 }
@@ -3553,7 +3565,7 @@ a.creator-profile-handle:hover { text-decoration: underline; }
 .cv-chapter:not(:empty)::before { content: "·"; margin-right: 8px; color: rgba(255, 255, 255, 0.6); }
 .cv-ctl-compact .cv-chapter { display: none; }
 
-.chap { margin-bottom: 18px; animation: statRise 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.chap { margin-bottom: 18px; animation: statRise 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) backwards; }
 .chap-head {
   display: flex; align-items: center; gap: 6px; margin-bottom: 6px;
   font-size: 14px; color: var(--text-dim); font-weight: 600;
